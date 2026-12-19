@@ -1,10 +1,10 @@
 # Roughcut — Build Plan & Scaffold Spec
 
-> **Status:** 🟡 PLAN — awaiting review. No app code has been written yet; this file is the contract we build against.
+> **Status:** 🟡 PLAN — reviewed; **design locked: Paper Studio**. No app code has been written yet; this file is the contract we build against.
 > **Last updated:** 2026-12-19
 > **Decided stack:** React + TypeScript + Vite (web) · Node + TypeScript + Fastify (local server) · pnpm workspace
-> **Design source of truth:** [`DESIGN.md`](../DESIGN.md) + the clickable prototype (`index.html` / `styles.css` / `scenes.js` / `app.js`)
-> **Next action:** you review this file → answer the checklist at the bottom → say "begin" → I start M0.
+> **Design source of truth:** [`DESIGN.md`](../DESIGN.md) — **Paper Studio** tokens (light paper chrome + ink + cobalt + dark neutral monitor) + the clickable prototype (`index.html` = `styles.css` + `themes/paper-studio.css`, plus `scenes.js` / `app.js`; variant entries archived as `index-warm.html`, `index-blue-hour.html`, `index-pine.html`)
+> **Next action:** confirm the §1 defaults (or say they're fine) → say **"begin"** → I start M0.
 
 ---
 
@@ -12,10 +12,10 @@
 
 | Area | State |
 |---|---|
-| Design direction, tokens, rules (`DESIGN.md`) | ✅ done |
-| Clickable HTML prototype (5 files, synthetic footage) | ✅ done, in repo |
+| Design direction, tokens, rules (`DESIGN.md`) — **Paper Studio locked** | ✅ done |
+| Clickable HTML prototype (Paper Studio default + archived theme variants, synthetic footage) | ✅ done, in repo |
 | Stack decision | ✅ React + TS + Node/TS local web app; desktop wrapper later |
-| Build plan / scaffold spec (this file) | 🟡 awaiting review |
+| Build plan / scaffold spec (this file) | 🟡 waiting for your go-ahead |
 | App scaffold, server, shared core | ⬜ not started |
 | Milestones M0–M9 | ⬜ not started |
 | v1.1 backlog | ⬜ parked (section 11) |
@@ -34,7 +34,7 @@
 | 4 | **Import behaviour** | **Copy file into `project/media/`** (streamed to disk, never buffered in RAM). | Browsers can't hand a local path to a web backend. "Reference in place" arrives with the desktop wrapper. |
 | 5 | **Backend framework** | **Fastify** (`@fastify/multipart`, range streaming via `@fastify/static`). | Mature streaming/upload story; Hono is an acceptable swap if you prefer. |
 | 6 | **Package manager** | **pnpm workspaces** (`web`, `server`, `shared`). | Fast, strict, single lockfile. npm works too. |
-| 7 | **Prototype files** | **Move to `prototype/` in M0, untouched otherwise.** | Keeps the design reference alive and the root clean. |
+| 7 | **Prototype files** | **Move the prototype (`index.html`, the variant entries, `styles.css`, `themes/`, `scenes.js`, `app.js`) to `prototype/` in M0, untouched otherwise.** | Keeps the design reference alive and the root clean. |
 | 8 | **UI kit** | **None — custom components + CSS Modules + `tokens.css`.** | A kit would fight this design; the prototype already defines every component. |
 
 If you don't object to any of these, just say "begin" — they're all one-line changes even after M0.
@@ -95,7 +95,7 @@ Roughcut/
 ├─ docs/
 │  ├─ BUILD_PLAN.md          ← this file
 │  └─ prototype.png
-├─ prototype/                 ← current index.html, styles.css, scenes.js, app.js, README (moved, untouched)
+├─ prototype/                 ← Paper Studio index.html + variant entries (warm, blue-hour, pine), styles.css, themes/, scenes.js, app.js, README (moved, untouched)
 ├─ web/                       ← React + TS + Vite
 │  ├─ index.html
 │  ├─ vite.config.ts          (proxy /api → :5178)
@@ -359,9 +359,10 @@ All routes are prefixed `/api` and require `X-Roughcut-Token` (see 6.3). Bodies 
 
 ### 7.4 Styling & tokens
 
-- `styles/tokens.css` — the exact variables from `DESIGN.md` (`--board`, `--panel`, `--raised`, `--line`, `--paper`, `--tape`, `--studio`, …), radii, shadows, easing, `--tl-h`.
+- `styles/tokens.css` — the **Paper Studio** tokens from `DESIGN.md` §1 (`--board #E9E6DF`, `--panel #F7F5F0`, `--raised #FEFDFB`, `--raised-2 #EDEAE3`, `--line #DAD5CA`, `--line-strong #B3AC9E`, `--paper #1E1C19` ink, `--paper-dim #403C35`, `--mute #5C574E`, `--tape #2B4BDB` cobalt, `--tape-hi #1F3AC2`, `--tape-ink #FFFFFF`, washes `rgba(43,75,219,.13/.07)`, `--studio #111214`, `--danger #C8372B`, `--ok #1E8E5A`, light `--shadow`), radii, easing, `--tl-h`.
 - `styles/base.css` — reset, `[hidden]`, focus-visible ring, scrollbars, range-input styling, range fill via `--p`.
-- Component CSS Modules ported 1:1 from `styles.css`; the 2.5% grain overlay stays on chrome only.
+- Component CSS Modules ported 1:1 from `styles.css` + `themes/paper-studio.css` — the locked theme is the merge of both. Light-chrome rules that must come with the tokens: viewer = panel gutter (`10px`) + framed dark monitor (`12px` radius, `1px #24252A` border, soft shadow); everything inside the stage stays light-on-dark (charcoal stage chips, dark empty-state card, overlay/caption scrims); raised-white slider knobs with a 1.5px cobalt ring (cobalt fill on hover); cobalt play button with white icon; segmented = `#E2DED5` bed + white active pill with inset ring/shadow; timeline bed `#E4E0D8` / heads `#EFECE5`, dark-alpha ticks and row rules; clip hairline `rgba(30,28,25,.28)`, selected = cobalt border + wash glow; speed badge solid cobalt + white text; text clip = cobalt wash `.22` + 3px left cobalt bar + 600 weight; caption/waveform cobalt waveform at `--wave-alpha: 1`; disabled icons `#A6A095` at full opacity; export cards white with `#CEC8BC` borders.
+- The 3% grain overlay stays on chrome only.
 - Fonts: `@fontsource-variable/onest` + `@fontsource-variable/geist-mono` (if a package isn't published for the variable cut, commit the woff2 files under `web/src/assets/fonts/`).
 - Breakpoints as prototyped: ≤1180 tighter columns, <900 gate ("widen this window").
 
@@ -371,7 +372,7 @@ All routes are prefixed `/api` and require `X-Roughcut-Token` (see 6.3). Bodies 
 - Popovers/dialogs: focus trap, `Esc` to close, focus returns to trigger; `aria-expanded` on triggers; `role="dialog"` + labels.
 - Clips, chips, text/caption/music blocks are focusable and operable with Enter/Space.
 - Progress: `role="progressbar"` + `aria-valuenow`; toast region `aria-live="polite"`; caption overlay `aria-live="off"`.
-- 2px amber focus ring, target sizes ≥ 30 px (38 px in sheets), contrast values from DESIGN.md.
+- 2px cobalt focus ring, target sizes ≥ 30 px (38 px in sheets), disabled controls keep presence (`#A6A095`, full opacity), contrast values from DESIGN.md §7.
 
 ---
 
@@ -381,7 +382,7 @@ Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, an
 
 | # | Milestone | Size | Deliverables | Done when |
 |---|---|---|---|---|
-| **M0** | Repo scaffold & tooling | S | Move prototype → `prototype/`; pnpm workspace (`web`, `server`, `shared`); tsconfig base; Biome; Vitest; scripts (`dev`, `build`, `start`, `check`, `test`, `e2e`); placeholder web shell using `tokens.css`; `.gitignore` | `pnpm i && pnpm dev` boots Vite + Fastify with a token-checked `/api/health`; `pnpm check` green |
+| **M0** | Repo scaffold & tooling | S | Move prototype (Paper Studio `index.html` + variant entries, `styles.css`, `themes/`, `scenes.js`, `app.js`) → `prototype/`; pnpm workspace (`web`, `server`, `shared`); tsconfig base; Biome; Vitest; scripts (`dev`, `build`, `start`, `check`, `test`, `e2e`); placeholder web shell using `tokens.css` (Paper Studio tokens); `.gitignore` | `pnpm i && pnpm dev` boots Vite + Fastify with a token-checked `/api/health`; `pnpm check` green |
 | **M1** | Shared core | M | Zod schemas, `layout()`, look/transition/preset tables, `buildExportCommand()`, fast path, time helpers; tests incl. snapshots + edge cases | Snapshot tests for 8+ scenarios pass; web + server import only from `@roughcut/shared` |
 | **M2** | Server foundation | M | config/paths, security (token, origin, confinement), project store (atomic, rev, 409), projects CRUD, health/system, settings file, static serving | Route tests with temp dirs: create/list/get/put(rev conflict)/delete |
 | **M3** | Assets & media services | M | multipart streaming import, ffprobe, asset CRUD, proxy/sprite/waveform builders, serial job queue, range serving, cancel; ffmpeg-generated test fixtures | Import a generated 1080p test clip → proxy/sprite/waveform reach `ready`; Range request works; cancel leaves no partial file |
