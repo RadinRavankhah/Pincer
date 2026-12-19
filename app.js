@@ -271,6 +271,8 @@
     try {
       const cs = getComputedStyle(document.documentElement);
       hex = cs.getPropertyValue('--tape').trim() || hex;
+      const wc = cs.getPropertyValue('--wave-color').trim();
+      if (/^#?([0-9a-fA-F]{6})$/.test(wc)) hex = wc;
       const wv = parseFloat(cs.getPropertyValue('--wave-alpha'));
       if (!isNaN(wv)) wa = wv;
     } catch (e) {}

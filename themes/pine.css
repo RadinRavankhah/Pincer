@@ -1,0 +1,104 @@
+/* ════════════════════════════════════════════════════════════════
+   Roughcut — "Pine" theme
+   ─────────────────────────────────────────────────────────────────
+   A deep-forest evening studio: pine-ink ground, warm cream type,
+   and one clay-terracotta accent. Earthy and calm — not neon,
+   not teal, not amber.
+
+   Load AFTER styles.css (see index-pine.html). Tokens + literal
+   overrides only — no layout, sizing or behaviour changes.
+   ════════════════════════════════════════════════════════════════ */
+
+:root {
+  color-scheme: dark;
+
+  /* Forest ground — four clear elevation steps */
+  --board: #0B120F;
+  --panel: #121B16;
+  --raised: #1B2821;
+  --raised-2: #25362C;
+  --line: #2A3B31;
+  --line-strong: #455F50;
+
+  /* Warm cream type */
+  --paper: #F1EBDD;
+  --paper-dim: #CBC6B6;
+  --mute: #A3A595;
+
+  /* Accent — clay (replaces tape amber) */
+  --tape: #DD7A52;
+  --tape-hi: #EE9873;
+  --tape-ink: #24100A;
+  --tape-wash: rgba(221, 122, 82, .17);
+  --tape-wash-2: rgba(221, 122, 82, .085);
+
+  /* Audio reads as a quiet sage-cream — the clay stays reserved for selection/CTA */
+  --wave-color: #C7CDB0;
+  --wave-alpha: .82;
+
+  /* Near-neutral matte so grades aren't biased by the green */
+  --studio: #08090A;
+
+  --danger: #F25C63;
+  --ok: #8CC08E;
+
+  --shadow: 0 18px 50px rgba(0, 0, 0, .62), 0 2px 8px rgba(0, 0, 0, .44);
+}
+
+/* ── Warm literals from the base sheet → clay / pine equivalents ── */
+.btn-danger { border-color: rgba(242, 92, 99, .4); color: #FF9DA1; }
+.btn-danger:hover { background: rgba(242, 92, 99, .12); border-color: rgba(242, 92, 99, .65); }
+.menu-item.danger { color: #FF9DA1; }
+
+/* ── Library ───────────────────────────────────────────────────── */
+.media-add { background: rgba(8, 13, 10, .86); }
+.media-card.audio .media-thumb { background: #18261F; }
+.lib-row.running { border-color: rgba(221, 122, 82, .55); }
+
+/* ── Viewer / empty state ──────────────────────────────────────── */
+.frame-empty { background: radial-gradient(ellipse at 50% 42%, #16221C 0%, var(--studio) 72%); }
+.empty-card { background: rgba(20, 30, 25, .84); }
+
+.overlay-text:hover { outline-color: rgba(221, 122, 82, .9); }
+.overlay-text[data-style="Box"] { background: rgba(7, 11, 9, .84); }
+.caption-overlay[data-style="Box"] .cap-line { background: rgba(7, 11, 9, .82); }
+
+/* ── Timeline ──────────────────────────────────────────────────── */
+.tl-scroll { background: #090F0C; }
+.tl-head,
+.tl-row.ruler .tl-head { background: #0F1713; }
+
+.clip { background-color: #1F2E26; }
+.badge { background: rgba(7, 11, 9, .8); }
+.badge.tape { border-color: rgba(221, 122, 82, .55); }
+.look-dot { box-shadow: 0 0 0 2px rgba(7, 11, 9, .85); }
+.trim::before { box-shadow: 0 0 0 1px rgba(7, 11, 9, .65); }
+
+.playhead::before { box-shadow: 0 0 12px rgba(221, 122, 82, .4); }
+
+.music { background-color: #16231D; }
+
+/* Text layer = quiet cream note; clay only when selected (avoids brown-on-green mud) */
+.txt-block {
+  background: rgba(241, 235, 221, .1);
+  border-color: rgba(241, 235, 221, .34);
+  font-weight: 600;
+}
+.txt-block:hover { border-color: rgba(241, 235, 221, .6); }
+.txt-block.selected { background: rgba(221, 122, 82, .27); }
+
+.cap-block.on { border-color: rgba(221, 122, 82, .78); }
+
+/* ── Inspector bits ────────────────────────────────────────────── */
+.cap-prev { background: #1B2A22; }
+.cap-prev[data-style="Box"] span { background: rgba(6, 10, 8, .88); }
+
+/* ── Export sheet ──────────────────────────────────────────────── */
+.fast-row.eligible { border-color: rgba(221, 122, 82, .45); }
+
+/* ── Under the hood ────────────────────────────────────────────── */
+.hood-title .tag { border-color: rgba(221, 122, 82, .5); }
+.hood pre { color: #DBD5C3; }
+
+/* ── Modal scrim ───────────────────────────────────────────────── */
+.modal-scrim { background: rgba(4, 8, 6, .66); }

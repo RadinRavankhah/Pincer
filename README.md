@@ -13,11 +13,12 @@ open index.html
 
 That's it — double-click the file or drag it into Chrome, Edge or Firefox. (Google Fonts loads Onest + Geist Mono; offline it falls back to your system face.)
 
-**Three themes** — same prototype, same `app.js`:
+**Four themes** — same prototype, same `app.js`:
 
 - `index.html` — warm **Quiet Cutting Room** (graphite + tape amber)
 - `index-blue-hour.html` — cool **Blue Hour** (ink navy + sea glass)
 - `index-paper-studio.html` — light **Paper Studio** (warm paper chrome + ink + cobalt, dark matte for the footage)
+- `index-pine.html` — dark **Pine** (deep forest ground + cream type + clay-terracotta accent, sage-cream audio waveform)
 
 Each theme is one override file in `themes/` loaded after `styles.css`; layout and behaviour are identical.
 
@@ -76,8 +77,10 @@ Being honest about the prototype line:
 index.html               app shell — warm "Quiet Cutting Room" theme
 index-blue-hour.html     same prototype with the cool "Blue Hour" theme linked
 index-paper-studio.html  same prototype with the light "Paper Studio" theme linked
+index-pine.html          same prototype with the dark "Pine" theme linked
 themes/blue-hour.css     token + literal overrides for Blue Hour
 themes/paper-studio.css  token + literal overrides for Paper Studio
+themes/pine.css          token + literal overrides for Pine
 styles.css               tokens + every component, in the "quiet cutting room" direction
 scenes.js                three hand-drawn canvas scenes = synthetic sample footage
 app.js                   state, rendering, interactions, ffmpeg command builder
@@ -86,6 +89,7 @@ docs/BUILD_PLAN.md       build plan + scaffold spec for the real app (awaiting r
 docs/prototype.png       warm theme hero screenshot
 docs/blue-hour.png       Blue Hour hero screenshot
 docs/paper-studio.png    Paper Studio hero screenshot
+docs/pine.png            Pine hero screenshot
 ```
 
 Prototype files move into `prototype/` when build milestone M0 runs.
