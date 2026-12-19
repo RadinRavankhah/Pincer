@@ -5,6 +5,8 @@ No accounts, no cloud, no timeline anxiety. A project is just a folder; the foot
 
 This repo is the **design prototype**: real HTML/CSS/JS, no build step, no dependencies.
 
+> **Build phase:** stack chosen — React + TS + Vite (web) · Node + TS + Fastify (local server) · pnpm workspace. The full scaffold spec, data contracts, API surface and milestone plan are in **[docs/BUILD_PLAN.md](docs/BUILD_PLAN.md)** — status: awaiting review, no app code written yet.
+
 ```
 open index.html
 ```
@@ -63,12 +65,16 @@ Being honest about the prototype line:
 ## Files
 
 ```
-index.html   app shell (top bar, viewer, timeline, inspector, status bar)
-styles.css   tokens + every component, in the "quiet cutting room" direction
-scenes.js    three hand-drawn canvas scenes = synthetic sample footage
-app.js       state, rendering, interactions, ffmpeg command builder
-DESIGN.md    the design system: tokens, type, layout, components, motion, a11y
+index.html            app shell (top bar, viewer, timeline, inspector, status bar)
+styles.css            tokens + every component, in the "quiet cutting room" direction
+scenes.js             three hand-drawn canvas scenes = synthetic sample footage
+app.js                state, rendering, interactions, ffmpeg command builder
+DESIGN.md             the design system: tokens, type, layout, components, motion, a11y
+docs/BUILD_PLAN.md    build plan + scaffold spec for the real app (awaiting review)
+docs/prototype.png    hero screenshot
 ```
+
+Prototype files move into `prototype/` when build milestone M0 runs.
 
 ## Design direction in one breath
 

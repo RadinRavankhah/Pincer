@@ -1,0 +1,453 @@
+# Roughcut — Build Plan & Scaffold Spec
+
+> **Status:** 🟡 PLAN — awaiting review. No app code has been written yet; this file is the contract we build against.
+> **Last updated:** 2026-12-19
+> **Decided stack:** React + TypeScript + Vite (web) · Node + TypeScript + Fastify (local server) · pnpm workspace
+> **Design source of truth:** [`DESIGN.md`](../DESIGN.md) + the clickable prototype (`index.html` / `styles.css` / `scenes.js` / `app.js`)
+> **Next action:** you review this file → answer the checklist at the bottom → say "begin" → I start M0.
+
+---
+
+## 0. Project status at a glance
+
+| Area | State |
+|---|---|
+| Design direction, tokens, rules (`DESIGN.md`) | ✅ done |
+| Clickable HTML prototype (5 files, synthetic footage) | ✅ done, in repo |
+| Stack decision | ✅ React + TS + Node/TS local web app; desktop wrapper later |
+| Build plan / scaffold spec (this file) | 🟡 awaiting review |
+| App scaffold, server, shared core | ⬜ not started |
+| Milestones M0–M9 | ⬜ not started |
+| v1.1 backlog | ⬜ parked (section 11) |
+
+**What "scaffold" means here:** the folder tree, package boundaries, data contracts, API surface, pipeline rules and milestone gates — all fixed in this document before any code exists. When you say go, M0 turns this into working packages in one pass.
+
+---
+
+## 1. Decisions to confirm (my default is in **bold**)
+
+| # | Decision | Default | Why / trade-off |
+|---|---|---|---|
+| 1 | **Captions in v1** | **Import `.srt` / `.vtt` + editable lines + styles.** No speech-to-text yet. | Whisper adds a model download (~75–150 MB), a native sidecar binary, and a second failure mode. v1.1 adds *Generate captions* behind the same button. |
+| 2 | **Fast export (trim-only)** | **Allowed, with an honest hint: cuts snap to the nearest keyframe.** | `-c copy` is near-instant but not frame-accurate. Full export is always frame-accurate. |
+| 3 | **Projects folder** | **`~/Roughcut/<slug>-<shortid>/`** (override in settings later). | Matches the prototype's status bar (`~/Roughcut/untitled-cut`). |
+| 4 | **Import behaviour** | **Copy file into `project/media/`** (streamed to disk, never buffered in RAM). | Browsers can't hand a local path to a web backend. "Reference in place" arrives with the desktop wrapper. |
+| 5 | **Backend framework** | **Fastify** (`@fastify/multipart`, range streaming via `@fastify/static`). | Mature streaming/upload story; Hono is an acceptable swap if you prefer. |
+| 6 | **Package manager** | **pnpm workspaces** (`web`, `server`, `shared`). | Fast, strict, single lockfile. npm works too. |
+| 7 | **Prototype files** | **Move to `prototype/` in M0, untouched otherwise.** | Keeps the design reference alive and the root clean. |
+| 8 | **UI kit** | **None — custom components + CSS Modules + `tokens.css`.** | A kit would fight this design; the prototype already defines every component. |
+
+If you don't object to any of these, just say "begin" — they're all one-line changes even after M0.
+
+---
+
+## 2. Scope — what v1 is
+
+### Definition of done (the user story we ship)
+
+> A first-time user opens Roughcut locally, imports two clips and a song, trims and splits them on a timeline that feels like the prototype, adds a look, a line of text and captions, switches to 9:16, exports an MP4 without touching a single ffmpeg flag, can see where the file went — and can press *Under the hood* to read the exact command that ran.
+
+### In v1
+
+- **Projects** — create / open / rename / delete; folder-backed; atomic autosave; project picker; first-run screen.
+- **Import** — drag-drop or picker; `mp4, mov, mkv, webm` video, `mp3, wav, m4a, aac` audio, `jpg/png` images (images later in M9 if time); streamed copy into `media/`, ffprobe metadata, clear error if unreadable.
+- **Media services (background, serial)** — 720p preview proxy, timeline filmstrip sprite, waveform peaks.
+- **Timeline** — shots (select, drag-trim edges, reorder, split at playhead, ripple delete, speed), music, text block, caption cues; zoom + fit; ruler ticks; playhead scrub; keyboard map.
+- **Preview** — proxy playback per shot, CSS-filter look, DOM text overlay (draggable), caption overlay, vignette, crossfade/fade transitions, hold-to-compare, draft/full, mute/volume transport, frame-step, cut-to-cut jump.
+- **Inspector** — Trim, Speed, Look, Sound (shot + music), Text, Captions, Project; canvas ratio 16:9 / 9:16 / 1:1 / 4:5; *This shot / All shots* look scope.
+- **Export** — format cards, length/canvas/time/size estimates, "re-encoding needed for…" reasons, fast trim-only path, live progress from real ffmpeg (`-progress pipe:1`), Cancel, log disclosure, done state, Open file / Show in folder.
+- **Under the hood** — exact ffmpeg command from the same shared builder the server executes, with Copy.
+- **History** — undo/redo + visual history popover (client-side snapshots, cap 40).
+- **Honesty & errors** — every failure is a toast or an inline message; nothing fails silently; nothing destructive without undo.
+
+### Not in v1 (explicit)
+
+Speech-to-text · hardware encoders (NVENC/QSV/VideoToolbox) · server-rendered "final preview" · multi-track video (PiP/overlay clips) · keyframes · curves/colour wheels · LUT import · plugins · cloud sync / collab · mobile editing · i18n · auto-update · Electron/Tauri packaging.
+
+---
+
+## 3. Stack (locked)
+
+| Layer | Choice | Notes |
+|---|---|---|
+| Language | TypeScript 5.x, `strict` + `noUncheckedIndexedAccess` | Shared types across all three packages |
+| Web | React 19 + Vite | SPA only — no Next.js, no SSR, no router (one screen) |
+| Web state | Zustand (3 small stores) + refs for 60 fps playback | No Redux, no Immer needed |
+| Web styling | `tokens.css` + `base.css` + CSS Modules per component | Prototype `styles.css` is the visual source |
+| Web fonts | Onest + Geist Mono, **self-hosted** via Fontsource (fallback: commit woff2) | Works offline — no Google Fonts request |
+| Shared | `@roughcut/shared` — Zod schemas, `layout()`, look tables, **ffmpeg command builder**, time helpers | Single source of truth for web + server + tests |
+| Server | Node ≥ 22, Fastify 5, `@fastify/multipart`, `@fastify/static` | `tsx watch` in dev, `tsc` build for prod |
+| ffmpeg | `ffmpeg-static` + `ffprobe-static`, pinned; override with `FFMPEG_PATH` / `FFPROBE_PATH` | Spawned as a child process with arg arrays — never a shell |
+| Quality | Biome (lint + format), Vitest (unit + server integration), Playwright (smoke) | `pnpm check` = biome + `tsc -b` |
+| Storage | `project.json` + `assets` manifest + `media/` + `exports/` + rebuildable `.cache/` | No database |
+
+**Two notes we must not forget**
+
+- **ffmpeg licensing:** the static build includes x264 (GPL). Running ffmpeg as a separate process and shipping the binary is the common pattern, but add a NOTICE + link to source before distributing the app.
+- **Speed reality:** exports are ffmpeg's speed, not Node's. Node only needs to spawn, stream progress and manage files.
+
+---
+
+## 4. Repository layout after M0
+
+```
+Roughcut/
+├─ docs/
+│  ├─ BUILD_PLAN.md          ← this file
+│  └─ prototype.png
+├─ prototype/                 ← current index.html, styles.css, scenes.js, app.js, README (moved, untouched)
+├─ web/                       ← React + TS + Vite
+│  ├─ index.html
+│  ├─ vite.config.ts          (proxy /api → :5178)
+│  └─ src/
+│     ├─ main.tsx · App.tsx
+│     ├─ styles/              tokens.css · base.css · slider.css
+│     ├─ lib/                 api.ts (typed client) · sse.ts · time.ts · look.ts (cssFilter) · hotkeys.ts ·
+│     │                       player.ts (PlayerController, framework-free) · probeSupport.ts
+│     ├─ store/               project.ts (doc, rev, saveState, history) · editor.ts (selection, tab, zoom, scope) · ui.ts (toasts, modal, popover)
+│     ├─ hooks/               useAutosave.ts · usePlaybackTime.ts · useResizeObserver.ts
+│     └─ components/
+│        ├─ TopBar.tsx · Library.tsx · MediaCard.tsx · Viewer.tsx · Transport.tsx
+│        ├─ Timeline/         Timeline.tsx · Ruler.tsx · ShotBlock.tsx · MusicBlock.tsx · TextBlock.tsx · CaptionBlock.tsx · Playhead.tsx · chips.tsx
+│        ├─ Inspector/        Inspector.tsx · TrimTab.tsx · SpeedTab.tsx · LookTab.tsx · SoundTab.tsx · TextPanel.tsx · CaptionsPanel.tsx · ProjectPanel.tsx
+│        ├─ Export/           ExportSheet.tsx · ExportConfig.tsx · ExportProgress.tsx · ExportDone.tsx
+│        └─ ui/               Button.tsx · Segmented.tsx · Slider.tsx · Popover.tsx · Toast.tsx · ShortcutsModal.tsx · Kbd.tsx · icons.tsx
+├─ server/                    ← Node + TS + Fastify
+│  ├─ src/
+│  │  ├─ index.ts             bootstrap: config, token, port, open browser (prod), serve web/dist
+│  │  ├─ app.ts               Fastify instance, plugins, routes, error shape
+│  │  ├─ config.ts            paths, ffmpeg paths, version, settings file (app-data)
+│  │  ├─ security.ts          token check, Origin/Host check, path confinement
+│  │  ├─ routes/              projects.ts · assets.ts · media.ts · exports.ts · system.ts
+│  │  └─ services/            projectStore.ts (atomic save, rev) · assetService.ts (import/probe) ·
+│  │                          proxy.ts · sprite.ts · waveform.ts · jobQueue.ts · exporter.ts · ffmpeg.ts (spawn, progress, cancel) · reveal.ts
+│  └─ test/                   routes.test.ts · jobs.test.ts · security.test.ts
+├─ shared/
+│  └─ src/
+│     ├─ project.ts           Zod: Project, Asset, Shot, Look, TextOverlay, Captions, Sound, ExportPreset
+│     ├─ layout.ts            timeline timing including transition overlaps
+│     ├─ looks.ts             LOOK_PRESETS, lookChanged, ranges
+│     ├─ transitions.ts       ids, labels, ffmpeg mappings, DURATION = 0.6
+│     ├─ exports.ts           EXPORT_PRESETS (id, title, sub, args, estimates factors)
+│     ├─ ffmpeg/command.ts    buildExportCommand() → { args, filterGraph, outputName, fast }
+│     ├─ ffmpeg/fastpath.ts   fastEligible(), buildFastCommand()
+│     ├─ time.ts              fmtTC, clamp, slug
+│     └─ index.ts
+│  └─ test/                   layout.test.ts · command.test.ts (snapshots) · looks.test.ts
+├─ package.json · pnpm-workspace.yaml · tsconfig.base.json · biome.json · .gitignore · README.md
+```
+
+---
+
+## 5. Shared contracts
+
+### 5.1 `project.json` v1
+
+```jsonc
+{
+  "version": 1,
+  "id": "p_8f3k2m",
+  "rev": 42,                              // server-owned, bumped on every save
+  "name": "Untitled cut",
+  "createdAt": "2026-12-19T10:00:00.000Z",
+  "updatedAt": "2026-12-19T10:04:11.000Z",
+
+  "canvas": { "ratio": "16:9", "fps": 30, "ratioChanged": false },
+
+  "assets": [
+    {
+      "id": "a_1",
+      "kind": "video",                    // video | audio | image
+      "name": "coastline.mp4",
+      "file": "media/coastline.mp4",
+      "sizeBytes": 48230011,
+      "duration": 14.2,
+      "width": 1920, "height": 1080, "fps": 29.97,
+      "hasAudio": true,
+      "proxy":  { "state": "ready", "file": ".cache/proxies/a_1.mp4" },   // pending | building | ready | failed | none
+      "sprite": { "state": "ready", "cols": 10, "rows": 1, "file": ".cache/sprites/a_1.jpg" },
+      "waveform": { "state": "ready", "file": ".cache/waveforms/a_1.json" }
+    }
+  ],
+
+  "shots": [
+    {
+      "id": "s_1",
+      "assetId": "a_1",
+      "srcIn": 0.8, "srcOut": 12.6,       // seconds in the source
+      "speed": 1,                          // 0.25 – 4
+      "pitch": true,                       // keep sound natural
+      "look": { "preset": "Golden hour", "exposure": 0.08, "contrast": 0.06,
+                "saturation": 0.12, "warmth": 0.30, "vignette": 0.10 },
+      "transition": null                   // transition INTO this shot: null | "crossfade" | "fadeblack" | "slideleft" | "slideup" | "whip" | "zoom"
+    }
+  ],
+
+  "music": { "assetId": "a_4", "volume": 0.32 },          // null when none
+  "sound": { "originalVolume": 0.8, "ducking": true, "normalize": false },
+
+  "text": {
+    "text": "a quiet evening", "style": "Clean", "size": 46, "color": "#F2ECDF",
+    "x": 0.5, "y": 0.21, "start": 1.4, "end": 6.8
+  },                                                       // null when none
+
+  "captions": {
+    "style": "Clean",
+    "cues": [ { "start": 0.6, "end": 3.4, "text": "…" } ]
+  },                                                       // null when none
+
+  "export": { "presetId": "mp4-1080" }
+}
+```
+
+**Invariants (enforced by Zod in `shared/project.ts`)**
+
+- `0 ≤ srcIn < srcOut ≤ asset.duration`, minimum shot length 0.3 s.
+- `speed ∈ [0.25, 4]`; `fps` fixed at 30 for v1.
+- Look ranges: exposure/contrast/saturation `−0.3…0.3`, warmth `−0.4…0.4`, vignette `0…0.5`.
+- Text `x,y ∈ [0.08, 0.92]`, `0 ≤ start < end ≤ timeline total`.
+- Caption cues sorted, non-overlapping, inside timeline total.
+- `.cache/` files are always rebuildable; deleting the folder must never lose user data.
+- App-level settings (last opened project, projects dir, preview quality) live in the OS app-data dir: `%APPDATA%/Roughcut/config.json` (Win), `~/Library/Application Support/Roughcut/` (mac), `~/.config/roughcut/` (Linux).
+
+### 5.2 Timing rules — one `layout()` for the whole app
+
+The prototype pretended transitions didn't shorten the cut. The real app must agree with ffmpeg to the frame:
+
+```
+shotDur(i)      = (srcOut − srcIn) / speed
+overlap(i)      = 0.6 s  if shot[i].transition != null and i > 0, else 0
+start(0)        = 0
+start(i)        = start(i−1) + shotDur(i−1) − overlap(i)
+total           = Σ shotDur − Σ overlap
+```
+
+- `layout(project)` in `shared` is the **only** place this math exists; the timeline UI, the preview player, the export builder and the tests all consume it.
+- Transitions overlap **both picture and shot audio** (`xfade` + `acrossfade`, same 0.6 s). Text/caption times are in timeline seconds, so they stay where the user placed them.
+- Transition duration is fixed at 0.6 s for v1; a picker comes in v1.1.
+
+### 5.3 Export presets
+
+| id | Title | Video | Audio | Container |
+|---|---|---|---|---|
+| `mp4-1080` | MP4 · 1080p | canvas-sized (16:9 → 1920×1080, 9:16 → 1080×1920, 1:1 → 1080×1080, 4:5 → 1080×1350), `libx264 -crf 19 -preset medium -pix_fmt yuv420p` | AAC 192k, 48 kHz | MP4 `+faststart` |
+| `mp4-720` | MP4 · 720p | long side 720, `-crf 21` | AAC 160k | MP4 |
+| `mp3` | Audio only · MP3 | — | `libmp3lame -b:a 192k` | MP3 |
+| `gif` | GIF · 480 px wide | `fps=12, scale=480:-1:flags=lanczos` + `palettegen/paletteuse` | — | GIF |
+
+Size/time estimates: static factors from the prototype, calibrated against the last real export on this machine (stored in settings) so the numbers stop being fiction.
+
+### 5.4 ffmpeg builder rules (`shared/ffmpeg/command.ts`)
+
+- **Inputs:** one `-ss srcIn -to srcOut -i <file>` per shot; music input; captions file input only when needed.
+- **Per-shot video chain:** `trim`, `setpts`, `fps=30`, speed (`setpts=(1/speed)*PTS` + `fps=30`), look (`eq`, `colorbalance`, `vignette` — numbers from the same table the CSS filter uses), `scale=…:force_original_aspect_ratio=increase`, `crop`, `setsar=1`, `format=yuv420p`.
+- **Speed audio:** `atempo` chain (0.25–4× requires chaining: e.g. `atempo=0.5,atempo=0.5` = 0.25×).
+- **Joining:** `xfade` (fade / fadeblack / slideleft / slideup / smoothleft / zoomin) with offsets from `layout()`; `acrossfade=d=0.6` on audio at the same boundaries.
+- **Text:** `drawtext` with correct escaping (colons, quotes, `%`); coordinates from `x,y` (0–1).
+- **Captions:** builder emits `captions.ass` into the job's temp folder and adds `subtitles=…` (libass styles matching the four presets).
+- **Sound bed:** per-shot audio at `originalVolume` → concat/acrossfade → `[voice]`; music `atrim=0:total,volume=…`; `ducking` → `sidechaincompress` keyed by `[voice]`; `normalize` → `loudnorm=I=-14:TP=-1.5`; `alimiter=limit=0.95`.
+- **Output:** preset args + `-progress pipe:1 -nostats -hide_banner -y`.
+- **Fast path (`fastEligible`):** no looks, speed = 1, no transitions, no text, no captions, ratio unchanged, preset `mp4-1080` → concat demuxer + `-c copy` (cuts snap to keyframes; the sheet says so).
+- **Return shape:** `{ args: string[], filterGraph: string, outputName: string, fast: boolean }`. The server passes `args` straight to `spawn`; *Under the hood* renders the same object, shell-quoted, with `ffmpeg` in front.
+- **Tests:** snapshot per scenario + explicit edge cases (single shot, transition chain of 3, speed 0.25 and 4, look on/off, text with an apostrophe and a colon, captions, audio only).
+
+### 5.5 Project store rules (`server/services/projectStore.ts`)
+
+- Atomic write: `project.json.tmp` → `fs.rename`.
+- `PUT` carries the client's `rev`; server rejects mismatches with `409` and returns the current doc (client reloads and toasts). `rev` increments server-side only.
+- Autosave debounce **500 ms** on the web side; hard flush before export. Status bar shows `Saving… / Saved`.
+- `DELETE` removes the project folder after confirmation; assets not referenced by any shot can be pruned with a "Clean up unused media" action (v1.1).
+
+---
+
+## 6. Server design
+
+### 6.1 API surface
+
+All routes are prefixed `/api` and require `X-Roughcut-Token` (see 6.3). Bodies JSON unless noted.
+
+| Method | Route | Purpose | Notes |
+|---|---|---|---|
+| GET | `/health` | `{ ok, version, ffmpeg: { available, version }, ffprobe: { available } }` | Used by boot + diagnostics |
+| GET | `/system` | `{ projectsDir, platform, canReveal, config }` | |
+| GET | `/projects` | List projects (id, name, updatedAt, shotCount, thumbnail?) | Directory scan |
+| POST | `/projects` | `{ name? }` → creates folder + `project.json` → Project | |
+| GET | `/projects/:id` | Full project doc | |
+| PUT | `/projects/:id` | `{ rev, project }` → `{ rev, updatedAt }` | 409 on rev mismatch |
+| DELETE | `/projects/:id` | Remove project folder | |
+| POST | `/projects/:id/assets` | `multipart/form-data` file → probes, stores in `media/`, queues proxy/sprite/waveform → Asset | Streams to disk; 400 on unreadable media |
+| DELETE | `/projects/:id/assets/:assetId` | Only if no shot/music references it | 409 otherwise |
+| GET | `/projects/:id/assets/:assetId/file` | Original file, HTTP Range | For Full preview / images |
+| GET | `/projects/:id/assets/:assetId/proxy` | Proxy MP4, HTTP Range | `202` while building (client keeps original) |
+| GET | `/projects/:id/assets/:assetId/sprite` | Filmstrip sprite JPEG | Cached file |
+| GET | `/projects/:id/assets/:assetId/waveform` | `{ peaks: number[] }` (400 bins, 0–1) | Cached JSON |
+| POST | `/projects/:id/exports` | `{ presetId }` → `{ jobId }` | Requires saved doc; one export slot |
+| GET | `/projects/:id/exports/:jobId` | Status snapshot (reconnect fallback) | |
+| GET | `/projects/:id/exports/:jobId/events` | **SSE** progress/result stream | See event shapes below |
+| POST | `/projects/:id/exports/:jobId/cancel` | SIGTERM → 2 s → SIGKILL (kill tree on Windows) | |
+| POST | `/system/reveal` | `{ path }` → opens file/folder in Explorer/Finder | Path must resolve inside `projectsDir` |
+
+**SSE event shapes**
+
+```jsonc
+{ "type": "progress", "pct": 42, "frame": 410, "fps": 118.4, "speed": 3.95, "etaSeconds": 6.1, "outTime": 13.6 }
+{ "type": "log", "line": "[libx264 @ 0x…] frame=  410 fps=118 …" }      // throttled, max 4/s
+{ "type": "done", "file": "exports/untitled-cut.mp4", "sizeBytes": 38210443, "duration": 32.5 }
+{ "type": "error", "message": "ffmpeg exited with code 1", "tail": "…last 40 stderr lines…" }
+```
+
+### 6.2 Job queue (`services/jobQueue.ts`, `ffmpeg.ts`)
+
+- **Media queue:** serial (concurrency 1), low priority — proxy, sprite, waveform, probe retries. Each job has `{ id, projectId, assetId, kind, state, error }` and is re-derivable at startup (anything not `ready` is re-queued lazily when requested).
+- **Export slot:** one at a time; second request → `409` ("An export is already running").
+- **Progress parsing:** spawn `ffmpeg` with `-progress pipe:1`; parse `frame=`, `fps=`, `out_time_us=`, `speed=`, `progress=continue|end`; keep the last 50 stderr lines in a ring buffer for errors.
+- **Cancel:** `SIGTERM`, wait 2 s, `SIGKILL`; Windows: `taskkill /pid <pid> /T /F`. Delete partial output file.
+- **Output naming:** `exports/<slug>.mp4`; if taken → `<slug>-2.mp4`, `<slug>-3.mp4`…
+
+### 6.3 Security (`security.ts`)
+
+- Bind **127.0.0.1 only**.
+- **Per-launch token** (crypto random, kept in memory). In prod the browser is opened at `http://127.0.0.1:<port>/?token=…`; the SPA keeps it in memory and sends `X-Roughcut-Token`. In dev the token is written to `.roughcut-dev-token` and Vite injects it. Every `/api` route rejects missing/wrong tokens with `401`.
+- Check `Host` and, when present, `Origin` against the local origin (blocks DNS-rebinding and cross-site calls).
+- **Path confinement:** every file path from a request is resolved and must stay inside the project's own folder (or `projectsDir` for `/system/reveal`). No raw path joins from user strings.
+- Uploads: streamed to a temp file, size-capped (config, default 20 GB), never loaded into memory. `spawn` always uses arg arrays — never `shell: true`.
+- Media files are served with correct `Content-Type` and `Accept-Ranges`; no directory listing.
+
+### 6.4 Bootstrap & ports
+
+- **Prod (`pnpm start`):** server serves `web/dist`, binds `127.0.0.1` (5178 if free, else next free port), opens the default browser, prints the URL + token hint.
+- **Dev (`pnpm dev`):** server on `5178` (`tsx watch`), Vite on `5173` with `/api` proxied.
+- Single instance per projects dir: a second launch just opens the browser at the existing instance (lock file in app-data).
+
+---
+
+## 7. Web design
+
+### 7.1 Architecture
+
+- **Three Zustand stores**
+  - `useProject` — the `Project` doc, `rev`, `saveState` (`saved | saving | error`), `past[] / future[]` (capped at 40), and every mutation action. All document edits go through actions; each action records a history snapshot with a label (same labels the prototype shows in History).
+  - `useEditor` — `selection`, `inspectorTab`, `zoom`, `lookScope`, `exportOpen`, `previewQuality`, `popover`.
+  - `useUi` — toasts + shortcuts modal.
+- **Playback is not React state.** `lib/player.ts` exports a `PlayerController` (plain class) that owns two pooled `<video>` elements + one `<audio>` element, the master clock, and a tiny subscriber list. The playhead, timecode and caption swap are updated by direct DOM/ref writes from its tick. React re-renders only on structural changes (selection, doc edits, play/pause icon).
+- **`lib/api.ts`** — typed fetch client generated by hand from the route table; throws `ApiError` with server message; `lib/sse.ts` wraps `EventSource`… note: `EventSource` can't send custom headers, so the token rides as `?token=…` on the SSE URL only (still checked against the same token; origin still enforced).
+- **Autosave** — `useAutosave` subscribes to doc changes, debounces 500 ms, `PUT`s with `rev`; on `409` reloads the doc and shows "This project changed on disk — reloaded"; export button flushes the save first and waits for `saved`.
+
+### 7.2 Prototype → React component map
+
+| Prototype piece | React component(s) | Notes |
+|---|---|---|
+| `topbar` | `TopBar` | history popover, undo/redo, preview-cost chip, Export |
+| `#library` | `Library`, `MediaCard` | real sprites/thumbnails; audio card waveform from peaks |
+| viewer stage + frame + overlays | `Viewer` + `PlayerController` | canvas scenes are **deleted**; `<video>` pool + DOM overlays |
+| `transport` | `Transport` | play, prev/next cut, timecode, draft/full, fullscreen |
+| `#timeline` + `tlContent` | `Timeline/*` | geometry from shared `layout()`, not from ad-hoc math |
+| `#inspector` tabs | `Inspector/*Tab` | one component per tab; text + captions are not tabbed |
+| `#exportSheet` | `Export/*` | config · progress · done states as prototyped |
+| popovers, toasts, shortcuts modal | `ui/*` | focus-trapped dialog, `Esc` closes, focus returns to trigger |
+
+### 7.3 Preview engine (the one hard part)
+
+- **Proxy lifecycle:** import → `proxy.pending` → job builds `720p long-side H.264/AAC faststart` (CRF 24, preset veryfast) → `proxy.ready`. Preview prefers the proxy; before it's ready, play the original if `canPlayType` accepts it, else show a "Preparing preview…" skeleton on the clip.
+- **Playing a shot:** seek the pooled video to `srcIn + (t − start) * speed`, set `playbackRate = speed`, `preservesPitch = shot.pitch`. At a cut: preload the next shot's proxy in the idle pool, seek it, swap on the boundary (no gap if proxy is short-GOP).
+- **Transitions:** during the last 0.6 s before a boundary with a transition, the incoming shot plays in the second pool element; crossfade via CSS opacity (fade / fade to black); slide/whip/zoom previews are approximated (translate/scale keyframes) — export is exact.
+- **Look:** `cssFilter(look)` from `lib/look.ts` (same numbers as the shared table) on the video element + vignette overlay div; *Hold to compare* strips both.
+- **Text & captions:** DOM overlays inside the frame, normalized coordinates, exactly the prototype's CSS (`data-style`), fonts self-hosted.
+- **Music & ducking:** music `<audio>` at `music.volume`; shot audio comes from the video elements at `sound.originalVolume`. **Ducking in preview is an approximation** (music × 0.4 while a shot with audio is playing); the export uses real `sidechaincompress`. This gap is documented in the UI's Sound tab tooltip.
+- **Draft / Full:** Draft = proxy always; Full = original file when the browser can decode it, else proxy.
+- **Known parity gaps (v1):** transition animation style, ducking envelope, GIF palette — all flagged in a "Preview is approximate; export is exact" note in the export sheet.
+
+### 7.4 Styling & tokens
+
+- `styles/tokens.css` — the exact variables from `DESIGN.md` (`--board`, `--panel`, `--raised`, `--line`, `--paper`, `--tape`, `--studio`, …), radii, shadows, easing, `--tl-h`.
+- `styles/base.css` — reset, `[hidden]`, focus-visible ring, scrollbars, range-input styling, range fill via `--p`.
+- Component CSS Modules ported 1:1 from `styles.css`; the 2.5% grain overlay stays on chrome only.
+- Fonts: `@fontsource-variable/onest` + `@fontsource-variable/geist-mono` (if a package isn't published for the variable cut, commit the woff2 files under `web/src/assets/fonts/`).
+- Breakpoints as prototyped: ≤1180 tighter columns, <900 gate ("widen this window").
+
+### 7.5 Keyboard & accessibility
+
+- Same map as README: `Space S I O [ ] ← → \ Delete Ctrl/⌘Z Shift-Ctrl/⌘Z F ? Esc`; typing guard; shortcuts card `?`.
+- Popovers/dialogs: focus trap, `Esc` to close, focus returns to trigger; `aria-expanded` on triggers; `role="dialog"` + labels.
+- Clips, chips, text/caption/music blocks are focusable and operable with Enter/Space.
+- Progress: `role="progressbar"` + `aria-valuenow`; toast region `aria-live="polite"`; caption overlay `aria-live="off"`.
+- 2px amber focus ring, target sizes ≥ 30 px (38 px in sheets), contrast values from DESIGN.md.
+
+---
+
+## 8. Milestones
+
+Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, and one commit (or a small PR-style series). Sizes are effort hints, not calendar promises.
+
+| # | Milestone | Size | Deliverables | Done when |
+|---|---|---|---|---|
+| **M0** | Repo scaffold & tooling | S | Move prototype → `prototype/`; pnpm workspace (`web`, `server`, `shared`); tsconfig base; Biome; Vitest; scripts (`dev`, `build`, `start`, `check`, `test`, `e2e`); placeholder web shell using `tokens.css`; `.gitignore` | `pnpm i && pnpm dev` boots Vite + Fastify with a token-checked `/api/health`; `pnpm check` green |
+| **M1** | Shared core | M | Zod schemas, `layout()`, look/transition/preset tables, `buildExportCommand()`, fast path, time helpers; tests incl. snapshots + edge cases | Snapshot tests for 8+ scenarios pass; web + server import only from `@roughcut/shared` |
+| **M2** | Server foundation | M | config/paths, security (token, origin, confinement), project store (atomic, rev, 409), projects CRUD, health/system, settings file, static serving | Route tests with temp dirs: create/list/get/put(rev conflict)/delete |
+| **M3** | Assets & media services | M | multipart streaming import, ffprobe, asset CRUD, proxy/sprite/waveform builders, serial job queue, range serving, cancel; ffmpeg-generated test fixtures | Import a generated 1080p test clip → proxy/sprite/waveform reach `ready`; Range request works; cancel leaves no partial file |
+| **M4** | Web shell & project lifecycle | M | App shell from tokens (TopBar/Library/Viewer/Timeline/Inspector/StatusBar), project picker + first-run, create/open/rename, library with real sprites + waveform, timeline renders from `layout()`, autosave + save pill, selection + inspector skeleton | Reload restores last project; editing a field autosaves within 0.5 s; two tabs editing → 409 path shows reload toast |
+| **M5** | Timeline editing + history | L | Trim handles, reorder drag, split, ripple delete, speed, zoom/fit, ruler, playhead scrub, music/text/caption blocks, transition chips + picker; undo/redo + history popover; hotkeys part 1 | A 10-edit session undoes/redoes to identical docs; drag math matches `layout()`; no editing action bypasses history |
+| **M6** | Preview player | L | `PlayerController`: pooled video playback, proxy use, cut swaps, transitions (2-pool), look CSS + vignette, text/caption overlays, music + approximated ducking, hold-to-compare, draft/full, transport, frame-step, cut-jump | Playback of a 3-shot cut runs cut-to-cut at correct times; scrubbing matches timecode; speed 2× plays source at 2× |
+| **M7** | Inspector wired + captions import | M | Trim/Speed/Look/Sound/Text/Captions/Project panels; text drag on frame; SRT/VTT import → cues; caption style tiles; ratio switch | Every control in the prototype has a real effect on the doc + preview; SRT with 5 cues imports cleanly |
+| **M8** | Export & under the hood | M | Export sheet states; estimates (calibrated); fast path + hint; job start via API; SSE progress/cancel/log; done state with real file + reveal; command popover from shared builder | Real export of a 3-shot fixture produces a playable MP4 (ffprobe verified); cancel kills ffmpeg and deletes partial; fast path copies in < 1 s on the fixture |
+| **M9** | Hardening & polish | M | Playwright smoke (import → trim → look → text → export → ffprobe assert); empty/error states; a11y pass; performance pass; README run docs; final DESIGN.md sync | `pnpm e2e` green on Windows; 100-shot project drags ≥ 50 fps; no console errors on the happy path |
+
+**Ordering note:** M1–M3 are backend-shaped; M4–M7 are UI-shaped; M8 closes the loop. If you want to *see* something earlier, I can interleave M4 right after M2 with a mocked asset layer — say so and I'll re-sequence.
+
+---
+
+## 9. Testing & quality gates
+
+- **Unit (Vitest):** `layout()` edge cases (transition overlap chain, single shot, speed extremes); command-builder snapshots (8+ scenarios); look tables; `cssFilter` ↔ ffmpeg param parity table; progress-parser fixtures; path-confinement helper.
+- **Server integration (Vitest + real ffmpeg):** routes against a temp `projectsDir`; fixtures generated on the fly with `ffmpeg -f lavfi -i testsrc2=… -f lavfi -i sine=…` (no binary media committed); proxy/sprite/waveform/export jobs; 409 rev conflict; 401/403 security cases; cancel.
+- **E2E (Playwright, Chromium):** one smoke path — create project → import fixture → trim → look → add text → export 1080p → assert the file with ffprobe (duration within 0.15 s, video + audio streams present) → reopen project and confirm it persisted. Plus a fast-path export and a cancel case.
+- **Performance budgets:** editor interactive < 1.5 s after load; project load < 300 ms; playhead tick causes zero React commits; 100 clips + drag ≥ 50 fps; no autosave write more than twice a second.
+- **Gates:** `pnpm check` (Biome + `tsc -b`) and `pnpm test` must pass at every milestone; `pnpm e2e` at M9.
+
+---
+
+## 10. Risks & mitigations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Preview differs from export (transitions, ducking) | Trust | Shared builder is the only source of truth; parity gaps listed in UI; M9 checklist; optional server-rendered "final preview" in v1.1 |
+| Browser can't decode imported codec (HEVC, ProRes) | Can't preview | Proxy pipeline normalizes to H.264/AAC; before proxy is ready, show skeleton; import message explains |
+| xfade + acrossfade frame/timing drift | A/V sync | One `layout()`; builder normalizes fps/size/pix_fmt before chaining; export verified with ffprobe in tests |
+| Large uploads / disk pressure | Crashes, full disk | Streamed multipart to disk, size cap, free-space check before export, never buffer in RAM |
+| Localhost API abused by another web page | Security | Token + Host/Origin checks + 127.0.0.1 + path confinement |
+| Port already in use | App won't start | Pick next free port; single-instance lock re-opens existing instance |
+| Windows quirks (paths, kill tree, open folder) | Dev friction | `path`/`fileURLToPath` everywhere, arg arrays not shell strings, `taskkill /T /F`, test on Windows first (dev machine is Windows) |
+| ffmpeg binary missing / licensing | Can't export / legal | Pinned `ffmpeg-static`; `FFMPEG_PATH` override; health check surfaces version; NOTICE file + GPL note before distribution |
+| Timeline UI slows at many clips | "Feels cheap" | Ruler ticks memoized, CSS transforms for playhead, `React.memo` blocks, no per-frame React state; budget test in M9 |
+| Autosave races (two tabs, slow writes) | Lost edits | Server `rev` + 409 + reload toast; flush before export; atomic writes |
+| Scope creep (Whisper, multi-track) | Never ships | Explicit non-goals (section 2); v1.1 backlog (section 11) |
+
+---
+
+## 11. v1.1 backlog (parked, in likely order)
+
+1. **Generate captions** — local `whisper.cpp` sidecar, small/base model downloaded on first use with consent; fills the existing `captions` contract.
+2. **Hardware encoding** — detect NVENC / QSV / VideoToolbox; opt-in "Faster export" toggle with honest quality note.
+3. **Transition duration picker** (0.3 / 0.6 / 1.0 s) — `layout()` already parameterised.
+4. **Audio niceties** — music fade in/out, mute original, per-shot volume, waveform scrub preview.
+5. **Server-rendered preview** for transitions (short pre-rendered boundary clips) if approximation bothers real use.
+6. **Image assets** on the timeline (photo montage) + Ken Burns.
+7. **Save/load look presets**; LUT import.
+8. **Desktop wrapper** — Electron first (same React + Node code, native dialogs, reference media in place, bundled Chromium codecs); Tauri only as a later size-optimization experiment.
+9. **LAN review link** — "scan to watch the cut on your phone".
+10. **Auto-update + crash logs.**
+
+---
+
+## 12. Your checklist
+
+- [ ] **#1 Captions:** v1 imports/edits SRT/VTT; Whisper *Generate captions* waits for v1.1 — OK?
+- [ ] **#2 Fast export:** trim-only stream copy allowed with the keyframe-snap hint — OK?
+- [ ] **#3 Projects folder:** `~/Roughcut/<slug>-<shortid>/` — OK?
+- [ ] **#4 Import:** files are copied into `project/media/` in v1 (reference-in-place comes with the desktop wrapper) — OK?
+- [ ] **#5 Backend:** Fastify + pnpm workspaces — OK?
+- [ ] **#6 Prototype files:** move to `prototype/` at M0 — OK?
+- [ ] **#7 Milestones:** M0–M9 order is fine (or interleave M4 earlier?) — OK?
+- [ ] **#8 Anything missing from the v1 scope, or anything in it you want cut?**
+
+When these are settled, say **"begin"** and I'll start at M0.
