@@ -1,103 +1,57 @@
-# Roughcut — Paper Studio
+# Roughcut
 
-A clickable design prototype for a **local, beginner-friendly video cutter built on ffmpeg**.
-No accounts, no cloud, no timeline anxiety. A project is just a folder; the footage is the only colour on screen; one cobalt accent marks the thing you're doing.
+A local, beginner-friendly video cutter built on ffmpeg — no accounts, no cloud, no timeline anxiety.
+**Design locked: Paper Studio** — warm paper chrome, ink type, one cobalt accent, and the footage sitting in a dark neutral monitor.
 
-This repo is the **design prototype**: real HTML/CSS/JS, no build step, no dependencies.
+This repo is in the build phase: **M0 (scaffold) and M1 (shared core) are done.** The real editor UI arrives in M4.
 
-> **Build phase:** stack chosen — React + TS + Vite (web) · Node + TS + Fastify (local server) · pnpm workspace. **Theme locked: Paper Studio** (see `DESIGN.md`). The full scaffold spec, data contracts, API surface and milestone plan are in **[docs/BUILD_PLAN.md](docs/BUILD_PLAN.md)** — waiting for your go-ahead; no app code written yet.
+## Quickstart
 
+Needs **Node ≥ 22** and **pnpm 12**. `ffmpeg` + `ffprobe` on PATH are only needed for `pnpm smoke:ffmpeg` (the app bundles ffmpeg in M3).
+
+```bash
+pnpm install
+pnpm dev        # Fastify API on :5178 + Vite on http://localhost:5173
 ```
-open index.html
-```
 
-That's it — double-click the file or drag it into Chrome, Edge or Firefox. (Google Fonts loads Onest + Geist Mono; offline it falls back to your system face.)
-
-**Locked theme — Paper Studio.** `index.html` is warm paper chrome + ink type + one cobalt accent, with the footage in a dark neutral monitor (`styles.css` + `themes/paper-studio.css`). `index-paper-studio.html` is the same entry, kept as an alias.
-
-**Archived variants** — same prototype, different palettes; kept for reference, not part of the design spec:
-
-- `index-warm.html` — original warm *Quiet Cutting Room* (graphite + tape amber)
-- `index-blue-hour.html` — ink navy + sea glass
-- `index-pine.html` — deep forest + cream + clay (sage-cream waveform)
-
----
-
-## What's clickable
-
-| Area | Try this |
+| Script | What it does |
 |---|---|
-| **Media shelf** | Press `+` on a thumbnail to append that shot to the cut |
-| **Timeline** | Click a clip to select · drag its **edges** to trim · drag the clip **body** to reorder |
-| **Cut boundaries** | Hover a cut → `+` → pick a transition (Crossfade, Fade to black, Slide, Whip, Zoom) |
-| **Playhead** | Click or drag on the ruler · `[` `]` jump cut to cut |
-| **Split** | `S` or the Split button splits the shot under the playhead in two |
-| **Look** | Click a preset thumbnail · drag Fine-tune sliders · toggle *This shot / All shots* · hold `\` (or the button) to compare with the original |
-| **Speed** | Presets or slider — the cut and timeline re-time immediately |
-| **Sound** | Original volume, music volume, *Lower music under voices*, *Match loudness* |
-| **Text** | *Add text* → drag the words on the frame → restyle (Clean / Bold / Tape / Box), resize, recolour |
-| **Captions** | *Generate captions* → five lines land on C1 → click a line to edit text; pick a caption style |
-| **Canvas** | `16:9` chip → 9:16, 1:1, 4:5; every shot re-frames |
-| **Export** | Presets + real size/time estimates · fast path when the cut is trims only · live progress + log · done state |
-| **Under the hood** | The status-bar pill opens the exact `ffmpeg` command generated from your current edit — with Copy |
-| **History** | Every edit is a snapshot. Undo/redo, or jump back to any state from the History popover |
-| **First run** | Project menu → *New empty project* to see the drop-zone empty state |
+| `pnpm dev` | server (`tsx watch`) + Vite dev server with `/api` proxy and dev token |
+| `pnpm build` | typecheck, then build the web app into `web/dist` |
+| `pnpm start` | production mode: serve `web/dist` + API, open the browser with `?token=` |
+| `pnpm check` | Biome + TypeScript across `shared`, `server`, `web`, `scripts` |
+| `pnpm test` | Vitest: 128 tests (schema, layout, looks, reasons, captions, command builder + snapshots, server security/routes) |
+| `pnpm smoke:ffmpeg` | runs the builder's exact args through real system ffmpeg on generated clips (5 cases) |
+| `pnpm e2e` | placeholder until M9 |
 
-### Keyboard
-
-| Key | Action |
-|---|---|
-| `Space` | Play / pause |
-| `S` | Split at playhead |
-| `I` / `O` | Trim start / end at the playhead |
-| `[` / `]` | Previous / next cut |
-| `←` / `→` | Step one frame |
-| `\` (hold) | Compare with the original |
-| `Delete` | Remove selected shot |
-| `Ctrl/⌘ Z` · `Shift Ctrl/⌘ Z` | Undo / redo |
-| `F` | Fullscreen viewer |
-| `?` | Shortcut card |
-| `Esc` | Close whatever is open |
-
----
-
-## What is real and what is simulated
-
-Being honest about the prototype line:
-
-- **Real:** layout, interactions, selection, trim math, split, reorder, ripple delete, undo/redo history, look grading (CSS filters), speed re-timing, aspect-ratio re-framing, text drag/style, caption flow, timeline zoom/fit, keyboard map, ffmpeg command generation.
-- **Synthetic:** the three sample clips (`coastline.mp4`, `boardwalk.mov`, `rooftop-dusk.mp4`) are drawn live on a `<canvas>` in `scenes.js` — the viewer labels them *"Sample clip · synthetic footage"* (hidden on an empty project). They stand in for real media so the prototype can play, scrub and grade with nothing but this folder.
-- **Simulated:** export progress (runs ~4 s), the log lines, file sizes and time estimates. *Open file*, *Show in folder*, *Import* and drag-drop show honest "prototype" toasts.
-- **Not in this repo yet:** the local server, real ffmpeg execution, real file I/O, local speech-to-text. Those are the build phase.
-
-## Files
+## Repo map
 
 ```
-index.html               default entry — Paper Studio (base styles.css + themes/paper-studio.css)
-index-paper-studio.html  alias of index.html (same content)
-index-warm.html          archived variant — warm "Quiet Cutting Room"
-index-blue-hour.html     archived variant — Blue Hour
-index-pine.html          archived variant — Pine
-styles.css               base tokens + every component
-themes/paper-studio.css  LOCKED theme override (loaded after styles.css)
-themes/blue-hour.css     archived variant override
-themes/pine.css          archived variant override
-scenes.js                three hand-drawn canvas scenes = synthetic sample footage
-app.js                   state, rendering, interactions, ffmpeg command builder
-DESIGN.md                Paper Studio design system: tokens, type, layout, components, motion, a11y
-docs/BUILD_PLAN.md       build plan + scaffold spec for the real app (waiting for go-ahead)
-docs/prototype.png       default hero (Paper Studio)
-docs/paper-studio.png    Paper Studio hero
-docs/pine.png            Pine variant hero
-docs/blue-hour.png       Blue Hour variant hero
+shared/     @roughcut/shared — Zod Project schema, layout() timing, look/transition/export tables,
+            frame sizes, ffmpeg command builder + fast path, reasons, caption ASS, naming/time helpers
+server/     @roughcut/server — Fastify 5 local API: /api/health, token + Origin/Host guard, static serving
+web/        @roughcut/web — React 19 + Vite 7 placeholder shell on Paper Studio tokens (editor in M4)
+prototype/  locked clickable design prototype (open prototype/index.html) + archived theme variants
+docs/       BUILD_PLAN.md (contract + milestones), hero screenshots
+scripts/    dev launcher, real-ffmpeg smoke test, e2e placeholder
+DESIGN.md   Paper Studio design system (tokens, type, layout, components, motion, a11y)
 ```
 
-Prototype files move into `prototype/` when build milestone M0 runs.
+The build contract, data shapes, API surface and milestone plan are in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
+The design system is in [DESIGN.md](DESIGN.md). The design reference itself is [prototype/index.html](prototype/index.html).
 
-## Design direction in one breath
+## Ground rules already enforced
 
-**Theme — "Paper Studio":** warm paper chrome, ink type, one cobalt accent, and a dark neutral monitor for the footage; 1px hairlines, 3% chrome grain, shadows only on floating layers.
-**Type:** Onest for everything people say; Geist Mono only for timecode, numbers and the command peek.
-**UX bet:** beginners don't need fewer features, they need fewer decisions. Five verbs — Cut, Look, Sound, Words, Export — with everything undoable (so there are zero "Are you sure?" dialogs) and an optional look under the hood.
+- **127.0.0.1 only.** Every `/api/*` request needs the per-launch token (`x-roughcut-token`); foreign `Origin` and `Host` headers get a 403.
+- **Dev token:** stable across restarts, stored in `.roughcut-dev-token` (gitignored); the Vite proxy injects it. **Prod token:** random per launch; `pnpm start` opens `http://127.0.0.1:<port>/?token=…`.
+- **Timing truth:** `layout()` is the only place shot timing and transition overlaps live (`total = Σdur − Σoverlaps`).
+- **Command truth:** `buildExportCommand()` returns `{ presetId, outputName, fast, args, filterGraph, extraFiles }`. The job dir must receive `extraFiles` before spawn — and `font.ttf` (bundled Onest SemiBold in M3) whenever `project.text` is set (drawtext uses `fontfile=font.ttf` + `textfile=title.txt` + `expansion=none`, no inline escaping, no fontconfig).
+- **Fast path:** trim-only cuts (16:9, MP4 1080p, no music, original volume 100%, no normalize, speed 1, no looks/transitions/text/captions) stream-copy through the concat demuxer — source resolution stays as-is and cuts snap to the nearest keyframe.
 
-See [DESIGN.md](DESIGN.md) for the full token sheet and rules.
+## Status
+
+- ✅ **M0** scaffold & tooling — pnpm workspace (`shared`, `server`, `web`), TS 5.9, Biome 2, Vitest 4, Vite 7, placeholder web shell on Paper Studio tokens, prototype moved to `prototype/`
+- ✅ **M1** shared core — schema + invariants, layout, looks (`lookCssFilter` parity), transitions, frames, exports, reasons, fast path, full builder, caption ASS; 128 Vitest tests incl. 5 snapshots; real-ffmpeg smoke green
+- ⬜ **M2** server foundation · **M3** assets & media services · **M4** web shell & lifecycle · **M5** timeline + history · **M6** preview player · **M7** inspector + captions import · **M8** export + under the hood · **M9** hardening
+
+Progress is tracked in the tables at the top of [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).

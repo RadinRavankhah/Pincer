@@ -1,0 +1,27 @@
+{
+  "name": "roughcut",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Roughcut \u2014 a local, beginner-friendly ffmpeg video cutter (Paper Studio theme).",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "pnpm typecheck && vite build --config web/vite.config.ts",
+    "start": "tsx server/src/index.ts --prod",
+    "typecheck": "tsc -p shared/tsconfig.json --noEmit && tsc -p server/tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
+    "check": "biome check shared server web scripts && pnpm typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "node scripts/e2e.mjs",
+    "smoke:ffmpeg": "tsx scripts/smoke-ffmpeg.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "tsx": "^4.23.16",
+    "typescript": "~5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

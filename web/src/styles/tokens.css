@@ -1,0 +1,41 @@
+/* Roughcut design tokens — Paper Studio (locked theme), mirroring DESIGN.md §1. */
+:root {
+  color-scheme: light;
+
+  --board: #e9e6df;
+  --panel: #f7f5f0;
+  --raised: #fefdfb;
+  --raised-2: #edeae3;
+  --line: #dad5ca;
+  --line-strong: #b3ac9e;
+
+  --paper: #1e1c19;
+  --paper-dim: #403c35;
+  --mute: #5c574e;
+
+  --tape: #2b4bdb;
+  --tape-hi: #1f3ac2;
+  --tape-ink: #ffffff;
+  --tape-wash: rgba(43, 75, 219, 0.13);
+  --tape-wash-2: rgba(43, 75, 219, 0.07);
+
+  --studio: #111214;
+  --danger: #c8372b;
+  --ok: #1e8e5a;
+
+  --shadow: 0 16px 42px rgba(45, 37, 20, 0.17), 0 2px 6px rgba(45, 37, 20, 0.08);
+
+  --font: "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --r-sm: 7px;
+  --r-md: 10px;
+  --r-lg: 12px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  --top-h: 52px;
+  --status-h: 28px;
+  --lib-w: 272px;
+  --insp-w: 304px;
+  --tl-h: 232px;
+}

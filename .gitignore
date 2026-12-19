@@ -1,0 +1,9 @@
+node_modules/
+dist/
+web/dist/
+coverage/
+*.log
+.roughcut-dev-token
+.DS_Store
+Thumbs.db
+.vite/

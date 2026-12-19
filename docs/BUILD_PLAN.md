@@ -1,10 +1,10 @@
 # Roughcut — Build Plan & Scaffold Spec
 
-> **Status:** 🟡 PLAN — reviewed; **design locked: Paper Studio**. No app code has been written yet; this file is the contract we build against.
-> **Last updated:** 2026-12-19
+> **Status:** 🟢 BUILDING — **M0 + M1 done** (scaffold, shared core, tests, real-ffmpeg smoke). Next: **M2 + M3** (server foundation + assets/media services).
+> **Last updated:** 2026-12-20
 > **Decided stack:** React + TypeScript + Vite (web) · Node + TypeScript + Fastify (local server) · pnpm workspace
-> **Design source of truth:** [`DESIGN.md`](../DESIGN.md) — **Paper Studio** tokens (light paper chrome + ink + cobalt + dark neutral monitor) + the clickable prototype (`index.html` = `styles.css` + `themes/paper-studio.css`, plus `scenes.js` / `app.js`; variant entries archived as `index-warm.html`, `index-blue-hour.html`, `index-pine.html`)
-> **Next action:** confirm the §1 defaults (or say they're fine) → say **"begin"** → I start M0.
+> **Design source of truth:** [`DESIGN.md`](../DESIGN.md) — **Paper Studio** tokens (light paper chrome + ink + cobalt + dark neutral monitor) + the clickable prototype (now `prototype/index.html` = `styles.css` + `themes/paper-studio.css`, plus `scenes.js` / `app.js`; variant entries archived in `prototype/` as `index-warm.html`, `index-blue-hour.html`, `index-pine.html`)
+> **Next action:** say **"continue"** (or "M2 + M3") → I build the server foundation + media services.
 
 ---
 
@@ -13,14 +13,16 @@
 | Area | State |
 |---|---|
 | Design direction, tokens, rules (`DESIGN.md`) — **Paper Studio locked** | ✅ done |
-| Clickable HTML prototype (Paper Studio default + archived theme variants, synthetic footage) | ✅ done, in repo |
+| Clickable HTML prototype (Paper Studio default + archived theme variants, synthetic footage) | ✅ done — moved to `prototype/` |
 | Stack decision | ✅ React + TS + Node/TS local web app; desktop wrapper later |
-| Build plan / scaffold spec (this file) | 🟡 waiting for your go-ahead |
-| App scaffold, server, shared core | ⬜ not started |
-| Milestones M0–M9 | ⬜ not started |
+| Build plan / scaffold spec (this file) | ✅ reviewed — §1 defaults accepted ("these are good go ahead and begin") |
+| **M0** scaffold & tooling (`shared`, `server`, `web`, scripts, tokens shell) | ✅ done |
+| **M1** shared core (schema, layout, looks, transitions, builder, fast path) + tests + smoke | ✅ done — 128 tests green, real-ffmpeg smoke green |
+| **M2–M3** server foundation + assets/media services | ⬜ next |
+| **M4–M9** web shell, timeline, preview, inspector, export, hardening | ⬜ not started |
 | v1.1 backlog | ⬜ parked (section 11) |
 
-**What "scaffold" means here:** the folder tree, package boundaries, data contracts, API surface, pipeline rules and milestone gates — all fixed in this document before any code exists. When you say go, M0 turns this into working packages in one pass.
+**What "scaffold" meant here:** the folder tree, package boundaries, data contracts, API surface, pipeline rules and milestone gates — all fixed in this document before any code existed. M0 turned it into working packages; M1 filled the shared core.
 
 ---
 
@@ -124,17 +126,21 @@ Roughcut/
 │  └─ test/                   routes.test.ts · jobs.test.ts · security.test.ts
 ├─ shared/
 │  └─ src/
-│     ├─ project.ts           Zod: Project, Asset, Shot, Look, TextOverlay, Captions, Sound, ExportPreset
+│     ├─ project.ts           Zod: Project, Asset, Shot, Look, TextOverlay, Captions, Sound, ExportPreset + invariants
 │     ├─ layout.ts            timeline timing including transition overlaps
-│     ├─ looks.ts             LOOK_PRESETS, lookChanged, ranges
+│     ├─ looks.ts             LOOK_PRESETS, lookChanged, presetMatches, lookCssFilter
 │     ├─ transitions.ts       ids, labels, ffmpeg mappings, DURATION = 0.6
-│     ├─ exports.ts           EXPORT_PRESETS (id, title, sub, args, estimates factors)
-│     ├─ ffmpeg/command.ts    buildExportCommand() → { args, filterGraph, outputName, fast }
-│     ├─ ffmpeg/fastpath.ts   fastEligible(), buildFastCommand()
-│     ├─ time.ts              fmtTC, clamp, slug
+│     ├─ exports.ts           EXPORT_PRESETS (id, title, sub, ext, shortSide, sizeFactor)
+│     ├─ frames.ts            RATIO_IDS, frameSize(ratio, shortSide)
+│     ├─ ffmpeg/command.ts    buildExportCommand(), toShellCommand()
+│     ├─ ffmpeg/fastpath.ts   buildFastCommand() (eligibility in reasons.ts)
+│     ├─ ffmpeg/reasons.ts    fastEligible(), encodeReasons()
+│     ├─ ffmpeg/captions.ts   buildCaptionsAss()
+│     ├─ time.ts · naming.ts · styles.ts · ids.ts · version.ts · ffmpeg/types.ts
 │     └─ index.ts
-│  └─ test/                   layout.test.ts · command.test.ts (snapshots) · looks.test.ts
-├─ package.json · pnpm-workspace.yaml · tsconfig.base.json · biome.json · .gitignore · README.md
+│  └─ test/                   time · naming · looks · layout · frames · project · reasons · captions · command · snapshots
+├─ scripts/                   dev.mjs (server + Vite) · smoke-ffmpeg.ts (real ffmpeg) · e2e.mjs (M9)
+├─ package.json · pnpm-workspace.yaml · tsconfig.base.json · biome.json · .npmrc · .gitignore · README.md
 ```
 
 ---
@@ -231,25 +237,25 @@ total           = Σ shotDur − Σ overlap
 | id | Title | Video | Audio | Container |
 |---|---|---|---|---|
 | `mp4-1080` | MP4 · 1080p | canvas-sized (16:9 → 1920×1080, 9:16 → 1080×1920, 1:1 → 1080×1080, 4:5 → 1080×1350), `libx264 -crf 19 -preset medium -pix_fmt yuv420p` | AAC 192k, 48 kHz | MP4 `+faststart` |
-| `mp4-720` | MP4 · 720p | long side 720, `-crf 21` | AAC 160k | MP4 |
+| `mp4-720` | MP4 · 720p | short side 720 (16:9 → 1280×720, 9:16 → 720×1280, 1:1 → 720×720, 4:5 → 720×900), `-crf 21` | AAC 160k | MP4 |
 | `mp3` | Audio only · MP3 | — | `libmp3lame -b:a 192k` | MP3 |
-| `gif` | GIF · 480 px wide | `fps=12, scale=480:-1:flags=lanczos` + `palettegen/paletteuse` | — | GIF |
+| `gif` | GIF · 480 px wide | canvas at short side 480 (16:9 → 854×480, 9:16 → 480×854, 1:1 → 480×480, 4:5 → 480×600), `fps=12` + `palettegen/paletteuse` | — | GIF |
 
 Size/time estimates: static factors from the prototype, calibrated against the last real export on this machine (stored in settings) so the numbers stop being fiction.
 
 ### 5.4 ffmpeg builder rules (`shared/ffmpeg/command.ts`)
 
-- **Inputs:** one `-ss srcIn -to srcOut -i <file>` per shot; music input; captions file input only when needed.
-- **Per-shot video chain:** `trim`, `setpts`, `fps=30`, speed (`setpts=(1/speed)*PTS` + `fps=30`), look (`eq`, `colorbalance`, `vignette` — numbers from the same table the CSS filter uses), `scale=…:force_original_aspect_ratio=increase`, `crop`, `setsar=1`, `format=yuv420p`.
-- **Speed audio:** `atempo` chain (0.25–4× requires chaining: e.g. `atempo=0.5,atempo=0.5` = 0.25×).
-- **Joining:** `xfade` (fade / fadeblack / slideleft / slideup / smoothleft / zoomin) with offsets from `layout()`; `acrossfade=d=0.6` on audio at the same boundaries.
-- **Text:** `drawtext` with correct escaping (colons, quotes, `%`); coordinates from `x,y` (0–1).
-- **Captions:** builder emits `captions.ass` into the job's temp folder and adds `subtitles=…` (libass styles matching the four presets).
-- **Sound bed:** per-shot audio at `originalVolume` → concat/acrossfade → `[voice]`; music `atrim=0:total,volume=…`; `ducking` → `sidechaincompress` keyed by `[voice]`; `normalize` → `loudnorm=I=-14:TP=-1.5`; `alimiter=limit=0.95`.
-- **Output:** preset args + `-progress pipe:1 -nostats -hide_banner -y`.
-- **Fast path (`fastEligible`):** no looks, speed = 1, no transitions, no text, no captions, ratio unchanged, preset `mp4-1080` → concat demuxer + `-c copy` (cuts snap to keyframes; the sheet says so).
-- **Return shape:** `{ args: string[], filterGraph: string, outputName: string, fast: boolean }`. The server passes `args` straight to `spawn`; *Under the hood* renders the same object, shell-quoted, with `ffmpeg` in front.
-- **Tests:** snapshot per scenario + explicit edge cases (single shot, transition chain of 3, speed 0.25 and 4, look on/off, text with an apostrophe and a colon, captions, audio only).
+- **Inputs:** one `-ss srcIn -to srcOut -i <file>` per shot (2 decimals); music input appended last (skipped for GIF).
+- **Per-shot video chain:** `trim=start=0:end=<span>`, `setpts=PTS-STARTPTS`, speed (`setpts=(1/speed)*PTS`), `fps=30`, look (`eq`, `colorbalance`, `vignette` — same numbers/order as `lookCssFilter`), `scale=W:H:force_original_aspect_ratio=increase`, `crop=W:H`, `setsar=1`, `format=yuv420p`.
+- **Speed audio:** pitch kept → `atempo` chain (0.25× = `atempo=0.5,atempo=0.5`, 4× = `atempo=2,atempo=2`); pitch off → `asetrate=48000×speed,aresample=48000`; then `volume` (only when `originalVolume ≠ 1`), `aresample=48000`, `aformat=channel_layouts=stereo`. Audio-less shots become `anullsrc=r=48000:cl=stereo,atrim=0:<outDur>` silence so the mix never loses a voice.
+- **Joining:** `xfade` (fade / fadeblack / slideleft / slideup / smoothleft / zoomin) with `duration=<overlapBefore>` and `offset=<layout start>`; no transition → `concat=n=2:v=1:a=0`; audio mirrors it with `acrossfade=d=<overlapBefore>:c1=tri:c2=tri` or `concat=n=2:v=0:a=1`. Overlaps are clamped to neighbouring shot durations for very short shots.
+- **Text:** raw text goes to `title.txt`; filter is `drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize=<size×H/720>:fontcolor=…:x=(w-text_w)*x:y=(h-text_h)*y` + style extras (Clean/Bold shadow; Tape = cobalt `boxcolor=0x2B4BDB@1`; Box = `black@0.82`; `boxborderw=10×H/720`). No inline escaping — quotes, colons, `%` survive verbatim (`expansion=none` keeps `%` literal). **The job dir must contain `font.ttf`** (bundled Onest SemiBold TTF) whenever text is set — avoids fontconfig and keeps the face consistent across OSes.
+- **Captions:** `buildCaptionsAss()` emits `captions.ass` (scaled to the output frame, four styles, Tape box = cobalt `&H00DB4B2B`); graph adds `subtitles=captions.ass`. Zero cues → skipped.
+- **Sound bed:** per-shot audio → join → `[voice]`; music `atrim=0:<total>,volume=<vol>` → `[mus]`; ducking → `[voice]asplit=2[voice][sc]` + `[mus][sc]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=350[duck]` + `amix=inputs=2:duration=first:normalize=0`; no ducking → `[voice][mus]amix=…`; normalize → `loudnorm=I=-14:TP=-1.5:LRA=11`; always ends with `alimiter=limit=0.95[aout]`.
+- **Output:** prefix `-y -hide_banner -nostats -progress pipe:1`, then `-filter_complex <graph>`; MP4 `-map [vout] -map [aout] -c:v libx264 -preset medium -crf 19|21 -pix_fmt yuv420p -c:a aac -b:a 192k|160k -ar 48000 -movflags +faststart`; MP3 `-map [aout] -vn -c:a libmp3lame -b:a 192k -ar 48000`; GIF `[vout]fps=12 → palettegen/paletteuse[gifout]` with `-map [gifout] -an -loop 0`.
+- **Fast path (`fastEligible`):** no looks, speed = 1, no transitions, no text, no captions with cues, ratio unchanged (16:9), preset `mp4-1080`, **no music, `originalVolume = 1`, normalize off** → concat demuxer (`file` + `inpoint`/`outpoint`) + `-c copy`. Keeps the source resolution; cuts snap to keyframes (the sheet says so).
+- **Return shape:** `{ presetId, outputName, fast, args, filterGraph, extraFiles: [{ name, content }] }`. The server writes `extraFiles` (concat.txt / title.txt / captions.ass) plus `font.ttf` into the job cwd, then spawns ffmpeg with `args`. *Under the hood* renders `toShellCommand(result)`.
+- **Tests:** explicit assertions across schema/layout/looks/frames/reasons/captions + command builder (fast path, full sample, MP3, GIF, speed/pitch, looks, text styles, audio shapes, shell quoting) + 5 snapshots. `pnpm smoke:ffmpeg` runs the real args through ffmpeg on generated clips: full vertical 720 MP4 (look, speed, pitch-off, crossfade, Tape text, Box captions, music, ducking, loudnorm), fast copy, audio-less silence, GIF, MP3.
 
 ### 5.5 Project store rules (`server/services/projectStore.ts`)
 
@@ -382,8 +388,8 @@ Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, an
 
 | # | Milestone | Size | Deliverables | Done when |
 |---|---|---|---|---|
-| **M0** | Repo scaffold & tooling | S | Move prototype (Paper Studio `index.html` + variant entries, `styles.css`, `themes/`, `scenes.js`, `app.js`) → `prototype/`; pnpm workspace (`web`, `server`, `shared`); tsconfig base; Biome; Vitest; scripts (`dev`, `build`, `start`, `check`, `test`, `e2e`); placeholder web shell using `tokens.css` (Paper Studio tokens); `.gitignore` | `pnpm i && pnpm dev` boots Vite + Fastify with a token-checked `/api/health`; `pnpm check` green |
-| **M1** | Shared core | M | Zod schemas, `layout()`, look/transition/preset tables, `buildExportCommand()`, fast path, time helpers; tests incl. snapshots + edge cases | Snapshot tests for 8+ scenarios pass; web + server import only from `@roughcut/shared` |
+| **M0** ✅ | Repo scaffold & tooling | S | Move prototype (Paper Studio `index.html` + variant entries, `styles.css`, `themes/`, `scenes.js`, `app.js`) → `prototype/`; pnpm workspace (`web`, `server`, `shared`); tsconfig base; Biome; Vitest; scripts (`dev`, `build`, `start`, `check`, `test`, `smoke:ffmpeg`, `e2e`); placeholder web shell using `tokens.css` (Paper Studio tokens); `.gitignore`; `.npmrc` (fetch timeouts) | **✅ done** — `pnpm dev` boots Vite + Fastify with a token-checked `/api/health`; `pnpm check` green |
+| **M1** ✅ | Shared core | M | Zod schemas, `layout()`, look/transition/preset tables, `buildExportCommand()`, fast path, time helpers; tests incl. snapshots + edge cases | **✅ done** — 5 snapshots + explicit cases pass (128 Vitest tests total); `pnpm smoke:ffmpeg` passes on system ffmpeg 9.0.2; server + web both import `@roughcut/shared` |
 | **M2** | Server foundation | M | config/paths, security (token, origin, confinement), project store (atomic, rev, 409), projects CRUD, health/system, settings file, static serving | Route tests with temp dirs: create/list/get/put(rev conflict)/delete |
 | **M3** | Assets & media services | M | multipart streaming import, ffprobe, asset CRUD, proxy/sprite/waveform builders, serial job queue, range serving, cancel; ffmpeg-generated test fixtures | Import a generated 1080p test clip → proxy/sprite/waveform reach `ready`; Range request works; cancel leaves no partial file |
 | **M4** | Web shell & project lifecycle | M | App shell from tokens (TopBar/Library/Viewer/Timeline/Inspector/StatusBar), project picker + first-run, create/open/rename, library with real sprites + waveform, timeline renders from `layout()`, autosave + save pill, selection + inspector skeleton | Reload restores last project; editing a field autosaves within 0.5 s; two tabs editing → 409 path shows reload toast |
