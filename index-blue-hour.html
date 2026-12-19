@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0C1118">
+<title>Roughcut — Blue Hour</title>
+<meta name="description" content="Roughcut — a local, beginner-friendly video cutter. Clickable design prototype.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="themes/blue-hour.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ── Top bar ─────────────────────────────────────────────── -->
+  <header class="topbar">
+    <div class="tb-left">
+      <span class="brand" aria-label="Roughcut">
+        <svg class="brand-mark" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+          <rect x="1" y="1" width="20" height="20" rx="5" fill="none" stroke="#5FE0C8" stroke-width="1.6"/>
+          <path d="M5.5 15.5 L16.5 6.5" stroke="#5FE0C8" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="7" cy="7" r="1.4" fill="#EEF2F7"/><circle cx="15" cy="15" r="1.4" fill="#EEF2F7"/>
+        </svg>
+        <span class="brand-name">Roughcut</span>
+      </span>
+      <span class="tb-sep" aria-hidden="true"></span>
+      <button class="project-btn" id="projectBtn" aria-haspopup="menu" aria-expanded="false" title="Project menu">
+        <span id="projectName">Untitled cut</span>
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+
+    <div class="tb-right">
+      <button class="tb-btn" id="historyBtn" aria-haspopup="dialog" title="Project history">
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7a5 5 0 1 0 1.5-3.55M2 2.2v2.3h2.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 4.4V7l1.8 1.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>History</span>
+      </button>
+      <div class="tb-undo" role="group" aria-label="Undo and redo">
+        <button class="icon-btn" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo">
+          <svg width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><path d="M5.2 3 2.4 5.8l2.8 2.8M2.8 5.8h6a3.4 3.4 0 0 1 0 6.8H6.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="icon-btn" id="redoBtn" title="Redo (Shift+Ctrl+Z)" aria-label="Redo">
+          <svg width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><path d="M9.8 3l2.8 2.8-2.8 2.8M12.2 5.8h-6a3.4 3.4 0 0 0 0 6.8h2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <span class="cost" id="costLabel" title="Estimated export time on this machine">≈ 46 s</span>
+      <button class="btn-primary" id="exportBtn">
+        <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><path d="M6.5 1.5v7M3.6 5.8l2.9 2.9 2.9-2.9M2 11.2h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Export
+      </button>
+    </div>
+  </header>
+
+  <!-- ── Workspace ───────────────────────────────────────────── -->
+  <div class="workspace">
+
+    <!-- Library -->
+    <aside class="library" id="library" aria-label="Media library"></aside>
+
+    <!-- Viewer + Timeline -->
+    <main class="stage-wrap">
+      <section class="viewer" id="viewer" aria-label="Viewer">
+        <div class="viewer-stage" id="stage">
+          <div class="stage-top">
+            <button class="ratio-chip" id="ratioChip" aria-haspopup="menu" aria-expanded="false" title="Project canvas shape">
+              <span class="ratio-glyph" id="ratioGlyph" aria-hidden="true"></span>
+              <span id="ratioLabel">16:9</span>
+              <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="compare-btn" id="compareBtn" title="Hold to see the original (\)">
+              <kbd>\</kbd><span>Hold to compare</span>
+            </button>
+          </div>
+
+          <div class="frame" id="frame">
+            <canvas id="viewCanvas" width="1280" height="720" aria-label="Video preview"></canvas>
+            <div class="vignette" id="vignette"></div>
+            <div class="fade-veil" id="fadeVeil"></div>
+            <div class="overlay-text" id="overlayText" tabindex="0" role="group" aria-label="Text overlay — drag to move"></div>
+            <div class="caption-overlay" id="captionOverlay" aria-live="off"></div>
+            <div class="frame-empty" id="frameEmpty" hidden>
+              <div class="empty-card">
+                <div class="empty-kicker">New project</div>
+                <h1>Drop a video here</h1>
+                <p>It never leaves your computer.</p>
+                <div class="empty-actions">
+                  <button class="btn-primary" data-action="load-sample">Use the sample clip</button>
+                  <button class="btn-secondary" data-action="fake-import">Choose a file…</button>
+                </div>
+                <p class="empty-fine">or drag an MP4 or MOV from your desktop</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="stage-foot">
+            <span class="synthetic-note">Sample clip · synthetic footage</span>
+          </div>
+        </div>
+
+        <div class="transport" role="group" aria-label="Playback">
+          <div class="tp-left">
+            <button class="icon-btn" id="prevCutBtn" title="Previous cut ([)" aria-label="Previous cut">
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 2.8v8.4M11 3 5.2 7l5.8 4V3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="play-btn" id="playBtn" title="Play (Space)" aria-label="Play">
+              <svg class="ic-play" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 2.4 11.4 7 4 11.6V2.4z" fill="currentColor"/></svg>
+              <svg class="ic-pause" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" hidden><rect x="3" y="2.4" width="3" height="9.2" rx="1" fill="currentColor"/><rect x="8" y="2.4" width="3" height="9.2" rx="1" fill="currentColor"/></svg>
+            </button>
+            <button class="icon-btn" id="nextCutBtn" title="Next cut (])" aria-label="Next cut">
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M11 2.8v8.4M3 3l5.8 4L3 11V3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <span class="timecode" id="timecode" aria-live="off">
+              <span id="tcNow">00:04.20</span><span class="tc-total" id="tcTotal"> / 00:32.50</span>
+            </span>
+          </div>
+          <div class="tp-right">
+            <div class="seg mini" id="qualitySeg" role="group" aria-label="Preview quality">
+              <button type="button" data-q="draft" title="Faster preview while editing">Draft</button>
+              <button type="button" data-q="full" class="on" title="Full-resolution preview">Full</button>
+            </div>
+            <button class="icon-btn" id="fsBtn" title="Fullscreen (F)" aria-label="Fullscreen">
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 5V2h3M12 5V2H9M2 9v3h3M12 9v3H9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Timeline -->
+      <section class="timeline" id="timeline" aria-label="Timeline">
+        <div class="tl-bar">
+          <button class="tl-btn" id="splitBtn" title="Split the selected shot at the playhead — or wherever the playhead sits">
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="3.4" cy="3.4" r="1.7" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="3.4" cy="10.6" r="1.7" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4.8 4.5 12 10M4.8 9.5 12 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            <span>Split</span><kbd>S</kbd>
+          </button>
+          <span class="tl-hint" id="tlHint">Drag edges to trim · drag clips to reorder · hover a cut for transitions</span>
+          <div class="tl-zoom">
+            <label for="zoomRange">Zoom</label>
+            <input type="range" id="zoomRange" min="1" max="3" step="0.01" value="1" aria-label="Timeline zoom">
+            <button class="tl-btn quiet" id="fitBtn" title="Fit the whole cut in view">Fit</button>
+          </div>
+        </div>
+        <div class="tl-scroll" id="tlScroll">
+          <div class="tl-content" id="tlContent"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Inspector -->
+    <aside class="inspector" id="inspector" aria-label="Inspector"></aside>
+
+    <!-- Export sheet -->
+    <aside class="export-sheet" id="exportSheet" aria-hidden="true" aria-label="Export"></aside>
+  </div>
+
+  <!-- ── Status bar ──────────────────────────────────────────── -->
+  <footer class="statusbar">
+    <span class="sb-path" id="statusPath"></span>
+    <span class="sb-info" id="statusInfo"></span>
+    <button class="hood-btn" id="hoodBtn" title="See the exact ffmpeg command this edit will run">
+      <span>Under the hood</span><kbd>⌃</kbd>
+    </button>
+  </footer>
+</div>
+
+<div id="popoverRoot"></div>
+<div id="modalRoot"></div>
+<div id="toastRoot" aria-live="polite"></div>
+
+<div class="gate" role="alertdialog" aria-label="Widen this window">
+  <div class="gate-inner">
+    <svg class="gate-mark" width="34" height="34" viewBox="0 0 22 22" aria-hidden="true">
+      <rect x="1" y="1" width="20" height="20" rx="5" fill="none" stroke="#5FE0C8" stroke-width="1.6"/>
+      <path d="M5.5 15.5 L16.5 6.5" stroke="#5FE0C8" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="7" cy="7" r="1.4" fill="#EEF2F7"/><circle cx="15" cy="15" r="1.4" fill="#EEF2F7"/>
+    </svg>
+    <h1>Roughcut edits on a laptop screen</h1>
+    <p>Phones are for watching the cut, not cutting it. Widen this window to at least 900&nbsp;px.</p>
+  </div>
+</div>
+
+<script src="scenes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

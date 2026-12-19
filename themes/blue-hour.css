@@ -1,0 +1,113 @@
+/* ════════════════════════════════════════════════════════════════
+   Roughcut — "Blue Hour" theme
+   ─────────────────────────────────────────────────────────────────
+   A cool counterpart to "Quiet Cutting Room":
+   ink-navy ground · cool paper type · one sea-glass accent.
+   Warm sunset footage is the only warm thing on screen.
+
+   Load AFTER styles.css (see index-blue-hour.html). This file only
+   overrides tokens and the handful of warm literals in styles.css —
+   no layout, sizing or behaviour changes.
+   ════════════════════════════════════════════════════════════════ */
+
+:root {
+  color-scheme: dark;
+
+  /* Ground */
+  --board: #0C1118;
+  --panel: #111823;
+  --raised: #19222F;
+  --raised-2: #223041;
+  --line: #24303F;
+  --line-strong: #3C5068;
+
+  /* Type */
+  --paper: #EEF2F7;
+  --paper-dim: #ADBACC;
+  --mute: #8B9CB1;
+
+  /* Accent — sea glass (replaces tape amber) */
+  --tape: #5FE0C8;
+  --tape-hi: #7DEBD8;
+  --tape-ink: #04231D;
+  --tape-wash: rgba(95, 224, 200, .14);
+  --tape-wash-2: rgba(95, 224, 200, .07);
+
+  /* Viewer matte stays near-neutral so grades aren't biased */
+  --studio: #080A0D;
+
+  --danger: #FF6F6F;
+  --ok: #5FE0C8;
+
+  --shadow: 0 18px 50px rgba(0, 6, 14, .62), 0 2px 8px rgba(0, 6, 14, .45);
+}
+
+/* ── Buttons: danger reads coral, not warm red ─────────────────── */
+.btn-danger { border-color: rgba(255, 111, 111, .35); color: #FF9D9D; }
+.btn-danger:hover { background: rgba(255, 111, 111, .10); border-color: rgba(255, 111, 111, .6); }
+.menu-item.danger { color: #FF9D9D; }
+
+/* ── Viewer + stage ────────────────────────────────────────────── */
+.viewer-stage {
+  background:
+    radial-gradient(ellipse 90% 80% at 50% 42%, #111925 0%, #0A0E15 58%, var(--studio) 100%);
+}
+.frame-empty {
+  background: radial-gradient(ellipse at 50% 42%, #121C29 0%, var(--studio) 72%);
+}
+.empty-card { background: rgba(17, 24, 35, .82); }
+.synthetic-note { color: rgba(238, 242, 247, .32); }
+
+.overlay-text:hover { outline-color: rgba(95, 224, 200, .8); }
+.overlay-text[data-style="Box"] { background: rgba(8, 13, 20, .84); }
+.caption-overlay[data-style="Box"] .cap-line { background: rgba(8, 13, 20, .82); }
+
+/* ── Library ───────────────────────────────────────────────────── */
+.media-add { background: rgba(8, 13, 20, .86); }
+.media-card.audio .media-thumb { background: #131D2A; }
+.lib-row.running { border-color: rgba(95, 224, 200, .5); }
+
+/* ── Timeline ──────────────────────────────────────────────────── */
+.tl-scroll { background: #090D14; }
+.tl-head, .tl-row.ruler .tl-head { background: #0E141E; }
+
+.tick { border-left-color: rgba(238, 242, 247, .16); }
+.tick.major { border-left-color: rgba(238, 242, 247, .34); }
+
+.clip { border-color: rgba(238, 242, 247, .16); background-color: #1C2837; }
+.clip:hover { border-color: rgba(238, 242, 247, .4); }
+.clip-dur { color: rgba(238, 242, 247, .72); }
+.badge { background: rgba(8, 13, 20, .78); }
+.badge.tape { border-color: rgba(95, 224, 200, .45); }
+.look-dot { box-shadow: 0 0 0 2px rgba(8, 13, 20, .85); }
+.trim::before { box-shadow: 0 0 0 1px rgba(8, 13, 20, .65); }
+
+.playhead::before { box-shadow: 0 0 14px rgba(95, 224, 200, .38); }
+
+.music { background-color: #152130; }
+
+.txt-block { background: rgba(95, 224, 200, .13); border-color: rgba(95, 224, 200, .42); }
+.txt-block:hover { border-color: rgba(95, 224, 200, .75); }
+.txt-block.selected { background: rgba(95, 224, 200, .20); }
+
+.cap-block.on { border-color: rgba(95, 224, 200, .7); }
+
+/* ── Inspector bits ────────────────────────────────────────────── */
+.cap-prev { background: #1B2838; }
+.cap-prev[data-style="Box"] span { background: rgba(8, 12, 19, .88); }
+
+/* ── Export sheet ──────────────────────────────────────────────── */
+.fast-row.eligible { border-color: rgba(95, 224, 200, .38); }
+
+/* ── "Under the hood" ──────────────────────────────────────────── */
+.hood-title .tag { border-color: rgba(95, 224, 200, .4); }
+.hood pre { color: #D6E0EC; }
+
+/* ── Segmented controls: clearer active state on navy ──────────── */
+.seg button.on {
+  box-shadow: inset 0 0 0 1px var(--line-strong), 0 1px 2px rgba(0, 0, 0, .35);
+}
+.preset.on .preset-name { font-weight: 600; }
+
+/* ── Modal scrim ───────────────────────────────────────────────── */
+.modal-scrim { background: rgba(4, 7, 11, .66); }

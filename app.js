@@ -264,6 +264,15 @@
     stripCache.set(clip.scene, url);
     return url;
   }
+  function accentRgba(alpha) {
+    /* Read the live accent token so themes recolour the waveform too. */
+    let hex = '#F2C14E';
+    try { hex = getComputedStyle(document.documentElement).getPropertyValue('--tape').trim() || hex; } catch (e) {}
+    let r = 242, g = 193, b = 78;
+    const m = /^#?([0-9a-fA-F]{6})$/.exec(hex);
+    if (m) { r = parseInt(m[1].slice(0, 2), 16); g = parseInt(m[1].slice(2, 4), 16); b = parseInt(m[1].slice(4, 6), 16); }
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+  }
   let waveUrl = null;
   function waveFor() {
     if (waveUrl) return waveUrl;
@@ -272,7 +281,7 @@
     cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d');
     const r = window.rng(777);
-    ctx.fillStyle = 'rgba(242,193,78,.46)';
+    ctx.fillStyle = accentRgba(0.46);
     const bars = 230;
     for (let i = 0; i < bars; i++) {
       const x = (i + 0.5) / bars * W;

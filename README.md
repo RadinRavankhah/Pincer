@@ -13,6 +13,11 @@ open index.html
 
 That's it — double-click the file or drag it into Chrome, Edge or Firefox. (Google Fonts loads Onest + Geist Mono; offline it falls back to your system face.)
 
+**Two themes** — same prototype, same `app.js`:
+
+- `index.html` — original warm **Quiet Cutting Room** (graphite + tape amber)
+- `index-blue-hour.html` — cool **Blue Hour** (ink navy + sea glass), driven by one override file: `themes/blue-hour.css`
+
 ---
 
 ## What's clickable
@@ -65,13 +70,16 @@ Being honest about the prototype line:
 ## Files
 
 ```
-index.html            app shell (top bar, viewer, timeline, inspector, status bar)
+index.html            app shell — original warm theme
+index-blue-hour.html  same prototype with the cool "Blue Hour" theme linked
+themes/blue-hour.css  token + literal overrides for Blue Hour (loaded after styles.css)
 styles.css            tokens + every component, in the "quiet cutting room" direction
 scenes.js             three hand-drawn canvas scenes = synthetic sample footage
 app.js                state, rendering, interactions, ffmpeg command builder
 DESIGN.md             the design system: tokens, type, layout, components, motion, a11y
 docs/BUILD_PLAN.md    build plan + scaffold spec for the real app (awaiting review)
-docs/prototype.png    hero screenshot
+docs/prototype.png    warm theme hero screenshot
+docs/blue-hour.png    Blue Hour hero screenshot
 ```
 
 Prototype files move into `prototype/` when build milestone M0 runs.
