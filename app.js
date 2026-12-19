@@ -265,13 +265,19 @@
     return url;
   }
   function accentRgba(alpha) {
-    /* Read the live accent token so themes recolour the waveform too. */
+    /* Read live theme tokens so every palette recolours the waveform too. */
     let hex = '#F2C14E';
-    try { hex = getComputedStyle(document.documentElement).getPropertyValue('--tape').trim() || hex; } catch (e) {}
+    let wa = alpha;
+    try {
+      const cs = getComputedStyle(document.documentElement);
+      hex = cs.getPropertyValue('--tape').trim() || hex;
+      const wv = parseFloat(cs.getPropertyValue('--wave-alpha'));
+      if (!isNaN(wv)) wa = wv;
+    } catch (e) {}
     let r = 242, g = 193, b = 78;
     const m = /^#?([0-9a-fA-F]{6})$/.exec(hex);
     if (m) { r = parseInt(m[1].slice(0, 2), 16); g = parseInt(m[1].slice(2, 4), 16); b = parseInt(m[1].slice(4, 6), 16); }
-    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + wa + ')';
   }
   let waveUrl = null;
   function waveFor() {
@@ -494,6 +500,8 @@
     $('#frameEmpty').hidden = !empty;
     $('#viewCanvas').style.visibility = empty ? 'hidden' : 'visible';
     $('#compareBtn').style.display = empty ? 'none' : '';
+    const foot = document.querySelector('.stage-foot');
+    if (foot) foot.style.display = empty ? 'none' : '';
     $('#ratioLabel').textContent = project.ratio;
     const product = RATIOS[project.ratio] || RATIOS['16:9'];
     $('#ratioChip').title = 'Project canvas: ' + product.res;
