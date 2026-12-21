@@ -33,6 +33,7 @@ export function assertSafeId(id: string, label = 'id'): string {
   return id
 }
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: stripping control characters from upload names is the point
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g
 const ILLEGAL_FILENAME = /[<>:"/\\|?*]/g
 const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
@@ -74,4 +75,11 @@ export function uniqueFileName(name: string, exists: (candidate: string) => bool
     if (!exists(candidate)) return candidate
   }
   throw new Error(`Could not find a free file name for ${name}`)
+}
+
+/** `/x/a_1.mp4` → `/x/a_1.part.mp4` (keeps the extension so ffmpeg still knows the format). */
+export function partFilePath(finalPath: string): string {
+  const match = /\.[A-Za-z0-9]+$/.exec(finalPath)
+  if (!match) return `${finalPath}.part`
+  return `${finalPath.slice(0, finalPath.length - match[0].length)}.part${match[0]}`
 }
