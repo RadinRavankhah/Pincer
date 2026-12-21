@@ -6,9 +6,11 @@ import { defaultSettingsFile, resolveProjectsDir } from './config'
 import { ApiError } from './errors'
 import { registerHealthRoutes } from './routes/health'
 import { registerProjectRoutes } from './routes/projects'
+import { registerSystemRoutes } from './routes/system'
 import { makeAuthHook } from './security'
 import type { Binaries } from './services/binaries'
 import { createProjectStore, type ProjectStore } from './services/projectStore'
+import { platformCanReveal, revealInFileManager } from './services/reveal'
 import { openSettingsStore, type SettingsStore } from './services/settingsStore'
 
 export interface CreateAppOptions {
@@ -25,12 +27,18 @@ export interface CreateAppOptions {
   settingsFile?: string
   /** Injectable clock for deterministic tests. */
   now?: () => string
+  /** Test seam: replaces opening Explorer / Finder. */
+  reveal?: (target: string) => void
+  /** Test seam: overrides the platform reveal check. */
+  canReveal?: boolean
 }
 
 export interface AppContext {
   store: ProjectStore
   settings: SettingsStore
   projectsDir: string
+  canReveal: boolean
+  reveal: (target: string) => void
 }
 
 function isApiUrl(url: string): boolean {
@@ -48,7 +56,13 @@ export async function createApp(opts: CreateAppOptions): Promise<FastifyInstance
     projectsDir,
     ...(opts.now ? { now: opts.now } : {}),
   })
-  const ctx: AppContext = { store, settings, projectsDir }
+  const ctx: AppContext = {
+    store,
+    settings,
+    projectsDir,
+    canReveal: opts.canReveal ?? platformCanReveal(),
+    reveal: opts.reveal ?? revealInFileManager,
+  }
 
   const authHook = makeAuthHook({
     token: opts.token,
@@ -92,6 +106,7 @@ export async function createApp(opts: CreateAppOptions): Promise<FastifyInstance
 
   registerHealthRoutes(app, opts.probe ? { probe: opts.probe } : {})
   registerProjectRoutes(app, ctx)
+  registerSystemRoutes(app, ctx)
 
   const staticDir = opts.staticDir
   const hasStatic = Boolean(staticDir && existsSync(staticDir))
