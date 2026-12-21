@@ -7,10 +7,12 @@ import {
   layout,
   type Project,
   type Shot,
+  setShotSpeed,
 } from '@roughcut/shared'
 import type { CSSProperties, ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { mediaUrl } from '../lib/api'
+import { removeSelectedShot, splitAtPlayhead, trimSelectedAt } from '../lib/editingCommands'
 import { fmtBytes, joinDisplayPath, prettyPath, signedPct } from '../lib/format'
 import { removeAssetById, revealFolder } from '../lib/projectActions'
 import { type InspectorTab, useEditorStore } from '../stores/editor'
@@ -51,6 +53,56 @@ function DisabledSlider({
         onChange={() => undefined}
         style={{ '--p': `${pct.toFixed(1)}%` } as CSSProperties}
         aria-label={label}
+      />
+    </div>
+  )
+}
+
+function SpeedSlider({ shot }: { shot: Shot }) {
+  const setSpeed = useProjectStore((s) => s.setSpeed)
+  const beginGesture = useProjectStore((s) => s.beginGesture)
+  const gestureEdit = useProjectStore((s) => s.gestureEdit)
+  const endGesture = useProjectStore((s) => s.endGesture)
+  const sliding = useRef(false)
+  const pct = ((shot.speed - 0.25) / (4 - 0.25)) * 100
+
+  function finish() {
+    if (!sliding.current) return
+    sliding.current = false
+    endGesture()
+  }
+
+  return (
+    <div className="field">
+      <div className="field-top">
+        <span className="field-label">Fine tune</span>
+        <span className="field-val">{shot.speed.toFixed(2)}×</span>
+      </div>
+      <input
+        type="range"
+        min={0.25}
+        max={4}
+        step={0.05}
+        value={shot.speed}
+        style={{ '--p': `${pct.toFixed(1)}%` } as CSSProperties}
+        aria-label="Speed fine tune"
+        onPointerDown={() => {
+          sliding.current = true
+          beginGesture('Speed: fine tune')
+        }}
+        onPointerUp={finish}
+        onPointerCancel={finish}
+        onBlur={finish}
+        onChange={(event) => {
+          const value = Number(event.target.value)
+          if (sliding.current) {
+            gestureEdit((draft) => {
+              setShotSpeed(draft, shot.id, value)
+            })
+          } else {
+            setSpeed(shot.id, value)
+          }
+        }}
       />
     </div>
   )
@@ -175,8 +227,8 @@ function ProjectInspector({ project }: { project: Project }) {
         </div>
 
         <p className="sec-note">
-          Trimming, looks, sound and text controls arrive in M5–M7 — the shell already saves your
-          project as you work.
+          Trim, split, speed and transitions are live. Playback arrives in M6; looks, sound and text
+          controls arrive in M7.
         </p>
       </div>
     </>
@@ -186,8 +238,8 @@ function ProjectInspector({ project }: { project: Project }) {
 function ShotInspector({ project, shot }: { project: Project; shot: Shot }) {
   const tab = useEditorStore((s) => s.inspectorTab)
   const setTab = useEditorStore((s) => s.setInspectorTab)
-  const select = useEditorStore((s) => s.select)
-  const removeShot = useProjectStore((s) => s.removeShot)
+  const setSpeed = useProjectStore((s) => s.setSpeed)
+  const setPitch = useProjectStore((s) => s.setPitch)
   const placed = layout(project).shots[project.shots.findIndex((item) => item.id === shot.id)]
   const asset = project.assets.find((candidate) => candidate.id === shot.assetId)
   const index = project.shots.findIndex((item) => item.id === shot.id)
@@ -199,9 +251,7 @@ function ShotInspector({ project, shot }: { project: Project; shot: Shot }) {
   ]
 
   function handleRemove() {
-    removeShot(shot.id)
-    select(null)
-    pushToast('Shot removed')
+    removeSelectedShot()
   }
 
   return (
@@ -254,16 +304,33 @@ function ShotInspector({ project, shot }: { project: Project; shot: Shot }) {
             <div className="sec">
               <div className="sec-title">Trim at the playhead</div>
               <div className="btn-row">
-                <button type="button" className="btn-secondary btn-sm" disabled>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => trimSelectedAt('in')}
+                  aria-keyshortcuts="I"
+                >
                   Start here
                 </button>
-                <button type="button" className="btn-secondary btn-sm" disabled>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => trimSelectedAt('out')}
+                  aria-keyshortcuts="O"
+                >
                   End here
                 </button>
               </div>
               <p className="sec-note">
-                Trimming, splitting and dragging on the timeline arrive in M5.
+                Or drag either edge of the shot on the timeline. <kbd>I</kbd> and <kbd>O</kbd> do
+                the same from the keyboard.
               </p>
+            </div>
+            <div className="sec">
+              <div className="sec-title">Cut it in two</div>
+              <button type="button" className="btn-secondary btn-block" onClick={splitAtPlayhead}>
+                Split at playhead <kbd>S</kbd>
+              </button>
             </div>
             <div className="sec">
               <button type="button" className="btn-danger btn-block" onClick={handleRemove}>
@@ -286,8 +353,8 @@ function ShotInspector({ project, shot }: { project: Project; shot: Shot }) {
                   <button
                     key={value}
                     type="button"
-                    disabled
                     className={Math.abs(shot.speed - value) < 0.001 ? 'on' : ''}
+                    onClick={() => setSpeed(shot.id, value)}
                   >
                     {value}×
                   </button>
@@ -295,22 +362,18 @@ function ShotInspector({ project, shot }: { project: Project; shot: Shot }) {
               </div>
             </div>
             <div className="sec">
-              <DisabledSlider
-                label="Fine tune"
-                value={shot.speed}
-                display={`${shot.speed.toFixed(2)}×`}
-                min={0.25}
-                max={4}
-                step={0.05}
-              />
+              <SpeedSlider shot={shot} />
               <label className="check" style={{ marginTop: 10 }}>
-                <input type="checkbox" checked={shot.pitch} disabled readOnly />
+                <input
+                  type="checkbox"
+                  checked={shot.pitch}
+                  onChange={(event) => setPitch(shot.id, event.target.checked)}
+                />
                 <span>
                   Keep the sound natural
                   <small>Pitch-corrected audio — best for people talking.</small>
                 </span>
               </label>
-              <p className="sec-note">Speed controls arrive in M5.</p>
             </div>
           </>
         ) : null}

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { closeProjectToPicker, deleteProjectById, revealFolder } from '../lib/projectActions'
 import { useProjectStore } from '../stores/project'
 import { useSystemStore } from '../stores/system'
-import { pushToast } from '../stores/ui'
+import { pushToast, useUiStore } from '../stores/ui'
 
 interface ProjectMenuProps {
   anchor: HTMLElement
@@ -14,6 +14,7 @@ export function ProjectMenu({ anchor, onClose }: ProjectMenuProps) {
   const folder = useProjectStore((s) => s.folder)
   const rename = useProjectStore((s) => s.rename)
   const canReveal = useSystemStore((s) => s.canReveal)
+  const setShortcutsOpen = useUiStore((s) => s.setShortcutsOpen)
   const menuRef = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null)
   const [draft, setDraft] = useState(project?.name ?? '')
@@ -113,6 +114,17 @@ export function ProjectMenu({ anchor, onClose }: ProjectMenuProps) {
         disabled={busy}
       >
         <span>All projects</span>
+      </button>
+      <button
+        type="button"
+        className="menu-item"
+        onClick={() => {
+          onClose()
+          setShortcutsOpen(true)
+        }}
+      >
+        <span>Keyboard shortcuts</span>
+        <span className="hint">?</span>
       </button>
       {canReveal ? (
         <button
