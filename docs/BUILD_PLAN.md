@@ -17,7 +17,7 @@
 | Stack decision | ✅ React + TS + Node/TS local web app; desktop wrapper later |
 | Build plan / scaffold spec (this file) | ✅ reviewed — §1 defaults accepted ("these are good go ahead and begin") |
 | **M0** scaffold & tooling (`shared`, `server`, `web`, scripts, tokens shell) | ✅ done |
-| **M1** shared core (schema, layout, looks, transitions, builder, fast path) + tests + smoke | ✅ done — 128 tests green, real-ffmpeg smoke green |
+| **M1** shared core (schema, layout, looks, transitions, builder, fast path) + tests + smoke | ✅ done — 128 tests green; smoke passes clean-fast / muted-silence / full-mp3 (full-mp4 + full-gif need a font file — see open follow-ups) |
 | **M2** server foundation (settings, project store, projects/system routes, global API guard) | ✅ done — 57 server tests at the end of M2 |
 | **M3** assets & media services (multipart import, ffprobe, proxy/sprite/waveform, serial queue, Range, cancel) | ✅ done — asset route tests with real ffmpeg + real-HTTP prod smoke |
 | **M4–M9** web shell, timeline, preview, inspector, export, hardening | ⬜ next (M4) |
