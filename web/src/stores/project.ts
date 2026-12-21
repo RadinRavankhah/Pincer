@@ -29,6 +29,12 @@ export interface HistoryEntry {
   at: number
 }
 
+interface GestureState {
+  before: Project
+  beforeLabel: string
+  label: string
+}
+
 interface ProjectStoreState {
   project: Project | null
   rev: number
@@ -43,6 +49,7 @@ interface ProjectStoreState {
   past: HistoryEntry[]
   future: HistoryEntry[]
   currentLabel: string
+  gesture: GestureState | null
   load(project: Project, folder: string | null): void
   close(): void
   edit(mutate: (draft: Project) => void, label?: string): void
@@ -52,6 +59,9 @@ interface ProjectStoreState {
   canRedo(): boolean
   historyItems(): HistoryEntry[]
   jumpToHistory(index: number): void
+  beginGesture(label: string): void
+  gestureEdit(mutate: (draft: Project) => void): void
+  endGesture(): void
   rename(name: string): void
   addShot(asset: Asset): boolean
   removeShot(shotId: string): void
@@ -101,6 +111,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   past: [],
   future: [],
   currentLabel: 'Opened project',
+  gesture: null,
 
   load(project, folder) {
     set({
@@ -116,6 +127,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       past: [],
       future: [],
       currentLabel: 'Opened project',
+      gesture: null,
     })
   },
 
@@ -133,6 +145,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       past: [],
       future: [],
       currentLabel: 'Opened project',
+      gesture: null,
     })
   },
 
@@ -217,6 +230,46 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       currentLabel: target.label,
       past: items.slice(0, index).slice(-40),
       future: items.slice(index + 1).reverse(),
+      dirty: true,
+    })
+  },
+
+  beginGesture(label) {
+    const current = get().project
+    if (!current) return
+    set({ gesture: { before: current, beforeLabel: get().currentLabel, label } })
+  },
+
+  gestureEdit(mutate) {
+    const state = get()
+    if (!state.project || !state.gesture) return
+    const draft = structuredClone(state.project)
+    mutate(draft)
+    if (userContentFingerprint(draft) === userContentFingerprint(state.project)) return
+    set({ project: draft, dirty: true })
+  },
+
+  endGesture() {
+    const state = get()
+    const gesture = state.gesture
+    if (!gesture) return
+    if (
+      !state.project ||
+      userContentFingerprint(state.project) === userContentFingerprint(gesture.before)
+    ) {
+      set({ gesture: null })
+      return
+    }
+    const previous: HistoryEntry = {
+      project: gesture.before,
+      label: gesture.beforeLabel,
+      at: Date.now(),
+    }
+    set({
+      gesture: null,
+      past: [...state.past, previous].slice(-40),
+      future: [],
+      currentLabel: gesture.label,
       dirty: true,
     })
   },
@@ -342,6 +395,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       past: [],
       future: [],
       currentLabel: 'Opened project',
+      gesture: null,
     })
   },
 
