@@ -64,7 +64,7 @@ export async function sendMediaFile(
   request: FastifyRequest,
   reply: FastifyReply,
   filePath: string,
-): Promise<void> {
+): Promise<FastifyReply> {
   let size = 0
   try {
     const info = await stat(filePath)
@@ -82,27 +82,24 @@ export async function sendMediaFile(
     size,
   )
   if (range === 'invalid') {
-    reply
+    return reply
       .code(416)
+      .header('Content-Type', 'application/json; charset=utf-8')
       .header('Content-Range', `bytes */${size}`)
       .send({ error: 'range_not_satisfiable' })
-    return
   }
 
   if (request.method === 'HEAD') {
-    reply.header('Content-Length', size)
-    reply.send()
-    return
+    return reply.header('Content-Length', size).send()
   }
 
   if (range) {
-    reply.code(206)
-    reply.header('Content-Range', `bytes ${range.start}-${range.end}/${size}`)
-    reply.header('Content-Length', range.end - range.start + 1)
-    reply.send(createReadStream(filePath, { start: range.start, end: range.end }))
-    return
+    return reply
+      .code(206)
+      .header('Content-Range', `bytes ${range.start}-${range.end}/${size}`)
+      .header('Content-Length', range.end - range.start + 1)
+      .send(createReadStream(filePath, { start: range.start, end: range.end }))
   }
 
-  reply.header('Content-Length', size)
-  reply.send(createReadStream(filePath))
+  return reply.header('Content-Length', size).send(createReadStream(filePath))
 }
