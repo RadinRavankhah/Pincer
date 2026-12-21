@@ -1,9 +1,14 @@
 import { existsSync } from 'node:fs'
 import fastifyStatic from '@fastify/static'
 import Fastify, { type FastifyInstance } from 'fastify'
+import { ZodError } from 'zod'
+import { defaultSettingsFile, resolveProjectsDir } from './config'
+import { ApiError } from './errors'
 import { registerHealthRoutes } from './routes/health'
 import { makeAuthHook } from './security'
 import type { Binaries } from './services/binaries'
+import { createProjectStore, type ProjectStore } from './services/projectStore'
+import { openSettingsStore, type SettingsStore } from './services/settingsStore'
 
 export interface CreateAppOptions {
   token: string
@@ -13,30 +18,92 @@ export interface CreateAppOptions {
   extraOrigins?: string[]
   /** Test seam: replaces the real ffmpeg/ffprobe probe. */
   probe?: () => Promise<Binaries>
+  /** Overrides the projects folder (wins over env and settings; used by tests). */
+  projectsDir?: string
+  /** Overrides the app-level settings file (tests); defaults to the OS app-data config.json. */
+  settingsFile?: string
+  /** Injectable clock for deterministic tests. */
+  now?: () => string
+}
+
+export interface AppContext {
+  store: ProjectStore
+  settings: SettingsStore
+  projectsDir: string
+}
+
+function isApiUrl(url: string): boolean {
+  return url === '/api' || url.startsWith('/api/') || url.startsWith('/api?')
 }
 
 export async function createApp(opts: CreateAppOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger: false })
-  const auth = makeAuthHook({
+  const settings = await openSettingsStore(opts.settingsFile ?? defaultSettingsFile())
+  const projectsDir = resolveProjectsDir({
+    explicit: opts.projectsDir,
+    settings: settings.get().projectsDir,
+  })
+  const store = createProjectStore({
+    projectsDir,
+    ...(opts.now ? { now: opts.now } : {}),
+  })
+  const ctx: AppContext = { store, settings, projectsDir }
+
+  const authHook = makeAuthHook({
     token: opts.token,
     port: opts.port,
     ...(opts.extraOrigins ? { extraOrigins: opts.extraOrigins } : {}),
   })
-  registerHealthRoutes(app, {
-    auth,
-    ...(opts.probe ? { probe: opts.probe } : {}),
+  app.addHook('preHandler', async (request, reply) => {
+    if (isApiUrl(request.url)) await authHook(request, reply)
   })
 
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof ApiError) {
+      return reply.code(error.statusCode).send({
+        error: error.code,
+        message: error.message,
+        ...(error.details ?? {}),
+      })
+    }
+    if (error instanceof ZodError) {
+      return reply.code(400).send({
+        error: 'invalid_body',
+        message: 'The request body failed validation.',
+        issues: error.issues.map((issue) => ({
+          path: issue.path.join('.'),
+          message: issue.message,
+        })),
+      })
+    }
+    const statusCode =
+      typeof (error as { statusCode?: unknown }).statusCode === 'number'
+        ? (error as { statusCode: number }).statusCode
+        : 500
+    if (statusCode >= 400 && statusCode < 500) {
+      const message = error instanceof Error ? error.message : 'Request failed.'
+      return reply.code(statusCode).send({ error: 'bad_request', message })
+    }
+    return reply
+      .code(500)
+      .send({ error: 'internal', message: 'Something went wrong on the server.' })
+  })
+
+  registerHealthRoutes(app, opts.probe ? { probe: opts.probe } : {})
+
   const staticDir = opts.staticDir
-  if (staticDir && existsSync(staticDir)) {
+  const hasStatic = Boolean(staticDir && existsSync(staticDir))
+  if (hasStatic && staticDir) {
     await app.register(fastifyStatic, { root: staticDir, prefix: '/' })
-    app.setNotFoundHandler((request, reply) => {
-      if (request.method === 'GET' && !request.url.startsWith('/api/')) {
-        return reply.type('text/html; charset=utf-8').sendFile('index.html')
-      }
-      return reply.code(404).send({ error: 'not_found' })
-    })
   }
 
+  app.setNotFoundHandler((request, reply) => {
+    if (!isApiUrl(request.url) && hasStatic && request.method === 'GET') {
+      return reply.type('text/html; charset=utf-8').sendFile('index.html')
+    }
+    return reply.code(404).send({ error: 'not_found' })
+  })
+
+  void ctx
   return app
 }

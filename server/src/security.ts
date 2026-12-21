@@ -17,6 +17,23 @@ function tokenMatches(provided: string | undefined, expected: string): boolean {
   return timingSafeEqual(a, b)
 }
 
+const SSE_EVENTS_PATH = /^\/api\/projects\/[^/]+\/exports\/[^/]+\/events$/
+
+/**
+ * EventSource cannot send custom headers, so the one SSE route accepts `?token=` too
+ * (see BUILD_PLAN §7.1). Every other /api route only trusts the header.
+ */
+export function isSseEventsUrl(url: string): boolean {
+  const path = url.split('?')[0] ?? ''
+  return SSE_EVENTS_PATH.test(path)
+}
+
+function sseQueryToken(url: string): string | undefined {
+  const queryStart = url.indexOf('?')
+  if (queryStart === -1) return undefined
+  return new URLSearchParams(url.slice(queryStart + 1)).get('token') ?? undefined
+}
+
 /**
  * Local-only guard: refuses cross-site Origins, foreign Host headers and requests without
  * the per-launch token. Returns a Fastify preHandler.
@@ -43,7 +60,10 @@ export function makeAuthHook(opts: SecurityOptions) {
       return
     }
     const header = request.headers['x-roughcut-token']
-    const provided = typeof header === 'string' ? header : undefined
+    let provided = typeof header === 'string' ? header : undefined
+    if (provided === undefined && isSseEventsUrl(request.url)) {
+      provided = sseQueryToken(request.url)
+    }
     if (!tokenMatches(provided, opts.token)) {
       reply.code(401).send({ error: 'unauthorized' })
       return
