@@ -1,5 +1,5 @@
 import { fmtTC, layout } from '@roughcut/shared'
-import { folderDisplayName, prettyPath } from '../lib/format'
+import { folderDisplayName, joinDisplayPath, prettyPath } from '../lib/format'
 import { useProjectStore } from '../stores/project'
 import { useSystemStore } from '../stores/system'
 
@@ -14,7 +14,7 @@ export function StatusBar() {
   const shotCount = project.shots.length
   const saveLabel =
     saveState === 'saving' ? 'Saving…' : saveState === 'error' ? "Couldn't save" : 'Saved'
-  const pathText = `${prettyPath(projectsDir)}/${folderDisplayName(folder, project.name)}`
+  const pathText = joinDisplayPath(prettyPath(projectsDir), folderDisplayName(folder, project.name))
 
   return (
     <footer className="statusbar">

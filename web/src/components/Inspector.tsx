@@ -11,7 +11,7 @@ import {
 import type { CSSProperties, ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { mediaUrl } from '../lib/api'
-import { fmtBytes, prettyPath, signedPct } from '../lib/format'
+import { fmtBytes, joinDisplayPath, prettyPath, signedPct } from '../lib/format'
 import { removeAssetById, revealFolder } from '../lib/projectActions'
 import { type InspectorTab, useEditorStore } from '../stores/editor'
 import { useProjectStore } from '../stores/project'
@@ -81,7 +81,7 @@ function ProjectInspector({ project }: { project: Project }) {
 
   const total = layout(project).total
   const pixels = frameSize(project.canvas.ratio, 1080)
-  const pathText = `${prettyPath(projectsDir)}${folder ? `/${folder}` : ''}`
+  const pathText = joinDisplayPath(prettyPath(projectsDir), folder)
 
   return (
     <>

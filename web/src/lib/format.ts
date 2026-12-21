@@ -43,6 +43,14 @@ export function prettyPath(path: string): string {
     .replace(/^\/Users\/[^/]+/u, '~')
 }
 
+/** Joins a folder onto a path with the separator that path already uses (display only). */
+export function joinDisplayPath(dir: string, child: string | null): string {
+  const trimmed = dir.replace(/[\\/]+$/u, '')
+  if (!child) return trimmed
+  const sep = trimmed.includes('\\') ? '\\' : '/'
+  return `${trimmed}${sep}${child}`
+}
+
 export function folderDisplayName(folder: string | null, projectName: string): string {
   return folder ?? slugify(projectName)
 }

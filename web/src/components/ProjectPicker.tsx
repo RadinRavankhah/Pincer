@@ -2,7 +2,7 @@ import { fmtTC } from '@roughcut/shared'
 import { APP_VERSION } from '@roughcut/shared/version'
 import type { FormEvent } from 'react'
 import { useEffect, useState } from 'react'
-import { fmtDateTime } from '../lib/format'
+import { fmtDateTime, joinDisplayPath } from '../lib/format'
 import {
   createNewProject,
   deleteProjectById,
@@ -129,12 +129,12 @@ export function ProjectPicker() {
         <div className="picker-list-head">
           <span className="eyebrow">Projects</span>
           <span className="picker-dir" title={projectsDir}>
-            {projectsDir ? `${projectsDir}/` : ''}
+            {joinDisplayPath(projectsDir, null)}
           </span>
           {canReveal && projectsDir ? (
             <button
               type="button"
-              className="btn-quiet btn-sm"
+              className="btn-secondary btn-sm"
               onClick={() => void revealFolder('.')}
             >
               Show folder

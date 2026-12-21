@@ -8,7 +8,7 @@ import { ScissorsIcon, TextIcon } from './icons'
 import { Waveform } from './Waveform'
 
 const RAIL_WIDTH = 54
-const PAD_RIGHT = 22
+const PAD_RIGHT = 40
 const RULER_STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120]
 
 function tickLabel(seconds: number): string {
@@ -53,7 +53,7 @@ export function Timeline() {
   const avail = Math.max(260, scrollWidth - RAIL_WIDTH - PAD_RIGHT)
   const fit = avail / Math.max(total, 0.5)
   const pxPerSec = fit * zoom
-  const laneWidth = Math.max(total * pxPerSec, avail) + 14
+  const laneWidth = Math.max(total * pxPerSec, avail) + 8
   const contentWidth = RAIL_WIDTH + laneWidth
 
   const step = RULER_STEPS.find((candidate) => candidate * pxPerSec >= 62) ?? 120
@@ -86,9 +86,9 @@ export function Timeline() {
       const url = mediaUrl(projectId, asset.id, 'sprite')
       return {
         backgroundImage: `url("${url}")`,
-        backgroundSize: '1000% 100%',
+        backgroundSize: 'auto 100%',
         backgroundPosition: '0% 50%',
-        backgroundRepeat: 'no-repeat',
+        backgroundRepeat: 'repeat-x',
       }
     }
     return {}
@@ -142,10 +142,10 @@ export function Timeline() {
                 <span key={tick.key}>
                   <span
                     className={`tick${tick.major ? ' major' : ''}`}
-                    style={{ left: tick.left.toFixed(1) }}
+                    style={{ left: `${tick.left.toFixed(1)}px` }}
                   />
                   {tick.label ? (
-                    <span className="tick-label" style={{ left: tick.left.toFixed(1) }}>
+                    <span className="tick-label" style={{ left: `${tick.left.toFixed(1)}px` }}>
                       {tick.label}
                     </span>
                   ) : null}
@@ -176,8 +176,8 @@ export function Timeline() {
                       type="button"
                       className={`clip${selected ? ' selected' : ''}`}
                       style={{
-                        left: x.toFixed(1),
-                        width: Math.max(6, width - 2).toFixed(1),
+                        left: `${x.toFixed(1)}px`,
+                        width: `${Math.max(6, width - 2).toFixed(1)}px`,
                         ...shotBackground(shot.assetId),
                       }}
                       onClick={() => select({ kind: 'shot', id: shot.id })}
@@ -209,7 +209,7 @@ export function Timeline() {
                   <span
                     key={`gap-${shot.id}`}
                     className="gap-chip on"
-                    style={{ left: (placed.start * pxPerSec).toFixed(1) }}
+                    style={{ left: `${(placed.start * pxPerSec).toFixed(1)}px` }}
                     title={`Transition: ${transitionDef(shot.transition).label}`}
                   >
                     <span className="gap-dot" />
@@ -226,7 +226,7 @@ export function Timeline() {
                 <button
                   type="button"
                   className={`music${selection?.kind === 'music' ? ' selected' : ''}`}
-                  style={{ width: Math.max(40, total * pxPerSec).toFixed(1) }}
+                  style={{ width: `${Math.max(40, total * pxPerSec).toFixed(1)}px` }}
                   onClick={() => select({ kind: 'music' })}
                   aria-label={`Music: ${musicAsset.name}, volume ${Math.round(project.music.volume * 100)}%`}
                 >
@@ -253,7 +253,7 @@ export function Timeline() {
                 <button
                   type="button"
                   className={`txt-block${selection?.kind === 'text' ? ' selected' : ''}`}
-                  style={{ left: textLeft.toFixed(1), width: textWidth.toFixed(1) }}
+                  style={{ left: `${textLeft.toFixed(1)}px`, width: `${textWidth.toFixed(1)}px` }}
                   onClick={() => select({ kind: 'text' })}
                   title="Text overlay — click to inspect"
                   aria-label={`Text overlay: ${textOverlay.text}`}
@@ -279,8 +279,8 @@ export function Timeline() {
                     type="button"
                     className={`cap-block${selection?.kind === 'caption' ? ' on selected' : ''}`}
                     style={{
-                      left: (item.start * pxPerSec).toFixed(1),
-                      width: Math.max(18, (item.end - item.start) * pxPerSec).toFixed(1),
+                      left: `${(item.start * pxPerSec).toFixed(1)}px`,
+                      width: `${Math.max(18, (item.end - item.start) * pxPerSec).toFixed(1)}px`,
                     }}
                     onClick={() => select({ kind: 'caption' })}
                     title={item.text}

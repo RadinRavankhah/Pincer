@@ -212,7 +212,7 @@ export function Viewer() {
         {hasShots ? (
           <div className="stage-foot">
             <span className="synthetic-note">
-              Poster frame · {fmtTC(total)} cut · real playback arrives in M6
+              Poster frame · cut length {fmtTC(total)} · playback arrives in M6
             </span>
           </div>
         ) : null}

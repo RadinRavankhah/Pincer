@@ -81,7 +81,7 @@
   min-height: 100%;
   height: 100%;
   overflow-y: auto;
-  max-width: 920px;
+  max-width: 780px;
   margin: 0 auto;
   padding: 36px 28px 48px;
   display: flex;
@@ -108,7 +108,6 @@
 
 .picker-lede {
   margin: 0 0 20px;
-  max-width: 54ch;
   font-size: 13.5px;
   line-height: 1.55;
   color: var(--paper-dim);
@@ -117,13 +116,19 @@
 .picker-new {
   display: flex;
   gap: 8px;
-  max-width: 520px;
 }
 
 .picker-new .text-input {
   flex: 1;
+  min-width: 0;
   height: 38px;
   font-size: 13.5px;
+  border-color: var(--line-strong);
+}
+
+.picker-hero .empty-kicker,
+.boot-card .empty-kicker {
+  color: var(--tape);
 }
 
 .picker-new .btn-primary {
@@ -144,7 +149,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 400 10.5px var(--mono);
+  font: 400 11px var(--mono);
   color: var(--mute);
 }
 
@@ -197,7 +202,7 @@
   display: flex;
   align-items: stretch;
   background: var(--raised);
-  border: 1px solid var(--line);
+  border: 1px solid #d2ccbf;
   border-radius: var(--r-md);
   transition:
     border-color 0.15s,
@@ -240,7 +245,7 @@
 }
 
 .project-meta {
-  font: 400 10.5px var(--mono);
+  font: 400 11px var(--mono);
   color: var(--mute);
 }
 
@@ -252,15 +257,19 @@
   color: var(--tape);
 }
 
+.project-card:hover .project-open-hint {
+  color: var(--tape-hi);
+}
+
 .project-delete {
   align-self: flex-start;
-  margin: 9px 9px 0 0;
-  padding: 3px 7px;
+  margin: 8px 8px 0 0;
+  padding: 4px 8px;
   background: none;
   border: 1px solid transparent;
   border-radius: 5px;
-  color: var(--mute);
-  font: 500 11px var(--font);
+  color: var(--paper-dim);
+  font: 500 12px var(--font);
   cursor: pointer;
 }
 
@@ -487,9 +496,18 @@
 }
 
 .clip {
-  background-size: 1000% 100%;
+  background-size: auto 100%;
   background-position: 0% 50%;
-  background-repeat: no-repeat;
+  background-repeat: repeat-x;
+}
+
+.clip .clip-name {
+  color: #f7f5f0;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+.clip .clip-dur {
+  color: rgba(247, 245, 240, 0.82);
 }
 
 .clip-meta {
@@ -503,10 +521,18 @@
 
 .music-wave {
   position: absolute;
-  inset: 8px 9px 6px;
+  top: 16px;
+  right: 9px;
+  bottom: 3px;
+  left: 9px;
   width: calc(100% - 18px);
-  height: calc(100% - 14px);
+  height: calc(100% - 19px);
+  opacity: 0.85;
   pointer-events: none;
+}
+
+.music-meta {
+  color: var(--paper);
 }
 
 .music-meta {
@@ -537,7 +563,7 @@
   border-radius: 7px;
   font: 400 10.5px / 1.5 var(--mono);
   color: var(--mute);
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .look-chip-row {
