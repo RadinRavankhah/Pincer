@@ -1,3 +1,4 @@
+export * from './editing'
 export * from './exports'
 export * from './ffmpeg/captions'
 export * from './ffmpeg/command'
