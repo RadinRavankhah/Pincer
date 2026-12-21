@@ -3,11 +3,11 @@
 A local, beginner-friendly video cutter built on ffmpeg — no accounts, no cloud, no timeline anxiety.
 **Design locked: Paper Studio** — warm paper chrome, ink type, one cobalt accent, and the footage sitting in a dark neutral monitor.
 
-This repo is in the build phase: **M0 (scaffold) and M1 (shared core) are done.** The real editor UI arrives in M4.
+This repo is in the build phase: **M0–M3 are done** — scaffold, shared core, server foundation, and assets/media services (upload → probe → proxy/sprite/waveform → range serving). The real editor UI arrives in M4.
 
 ## Quickstart
 
-Needs **Node ≥ 22** and **pnpm 12**. `ffmpeg` + `ffprobe` on PATH are only needed for `pnpm smoke:ffmpeg` (the app bundles ffmpeg in M3).
+Needs **Node ≥ 22**, **pnpm 12**, and **ffmpeg + ffprobe** on PATH (override with `FFMPEG_PATH` / `FFPROBE_PATH`). Importing clips and building proxies/sprites/waveforms call the system binaries today; bundling ffmpeg/ffprobe and the Onest font is an open follow-up (see Status).
 
 ```bash
 pnpm install
@@ -20,8 +20,8 @@ pnpm dev        # Fastify API on :5178 + Vite on http://localhost:5173
 | `pnpm build` | typecheck, then build the web app into `web/dist` |
 | `pnpm start` | production mode: serve `web/dist` + API, open the browser with `?token=` |
 | `pnpm check` | Biome + TypeScript across `shared`, `server`, `web`, `scripts` |
-| `pnpm test` | Vitest: 128 tests (schema, layout, looks, reasons, captions, command builder + snapshots, server security/routes) |
-| `pnpm smoke:ffmpeg` | runs the builder's exact args through real system ffmpeg on generated clips (5 cases) |
+| `pnpm test` | Vitest: 224 tests — shared core (schema, layout, looks, command builder + snapshots) and server (stores, routes, security, ffmpeg runner, real-ffmpeg builders + asset pipeline with generated fixtures) |
+| `pnpm smoke:ffmpeg` | runs the builder's exact args through real system ffmpeg on generated clips (5 cases; full-mp4/full-gif need a font file in the job dir — open item) |
 | `pnpm e2e` | placeholder until M9 |
 
 ## Repo map
@@ -29,7 +29,8 @@ pnpm dev        # Fastify API on :5178 + Vite on http://localhost:5173
 ```
 shared/     @roughcut/shared — Zod Project schema, layout() timing, look/transition/export tables,
             frame sizes, ffmpeg command builder + fast path, reasons, caption ASS, naming/time helpers
-server/     @roughcut/server — Fastify 5 local API: /api/health, token + Origin/Host guard, static serving
+server/     @roughcut/server — Fastify 5 local API: health, system/settings/reveal, projects CRUD with rev checks,
+            multipart asset import, ffprobe, serial media queue, proxy/sprite/waveform builders, Range streaming
 web/        @roughcut/web — React 19 + Vite 7 placeholder shell on Paper Studio tokens (editor in M4)
 prototype/  locked clickable design prototype (open prototype/index.html) + archived theme variants
 docs/       BUILD_PLAN.md (contract + milestones), hero screenshots
@@ -51,7 +52,11 @@ The design system is in [DESIGN.md](DESIGN.md). The design reference itself is [
 ## Status
 
 - ✅ **M0** scaffold & tooling — pnpm workspace (`shared`, `server`, `web`), TS 5.9, Biome 2, Vitest 4, Vite 7, placeholder web shell on Paper Studio tokens, prototype moved to `prototype/`
-- ✅ **M1** shared core — schema + invariants, layout, looks (`lookCssFilter` parity), transitions, frames, exports, reasons, fast path, full builder, caption ASS; 128 Vitest tests incl. 5 snapshots; real-ffmpeg smoke green
-- ⬜ **M2** server foundation · **M3** assets & media services · **M4** web shell & lifecycle · **M5** timeline + history · **M6** preview player · **M7** inspector + captions import · **M8** export + under the hood · **M9** hardening
+- ✅ **M1** shared core — schema + invariants, layout, looks (`lookCssFilter` parity), transitions, frames, exports, reasons, fast path, full builder, caption ASS; 128 Vitest tests incl. 5 snapshots
+- ✅ **M2** server foundation — settings store (atomic app-data config), project store (folders as projects, atomic writes, server-side `rev`, 409 with current doc), `/api/projects` CRUD, `/api/system` + settings + confined reveal, global token/Origin/Host guard, JSON error codes, static serving in prod
+- ✅ **M3** assets & media services — multipart streaming import (20 GB cap, unique names, temp cleanup), ffprobe classification (video/audio/image), serial media job queue (dedupe, cancel, shutdown), proxy builder (1280 box H.264/AAC), 10-frame filmstrip sprite, 400-bin waveform, lazy re-queue with `202 { state: "building" }`, Range/206/416 streaming, asset delete guarded by `asset_in_use`; verified by real-ffmpeg route tests and a real-HTTP prod smoke (upload 1080p → proxy+sprite ready, waveform peaks, Range checks)
+- ⬜ **M4** web shell & lifecycle · **M5** timeline + history · **M6** preview player · **M7** inspector + captions import · **M8** export + under the hood · **M9** hardening
+
+**Open items carried forward:** bundle `ffmpeg`/`ffprobe` binaries + Onest TTF (exports need `font.ttf`); `pnpm smoke:ffmpeg` full-mp4/full-gif fail on Windows until the job dir has a font file (pass/fail cases listed in BUILD_PLAN §0).
 
 Progress is tracked in the tables at the top of [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).

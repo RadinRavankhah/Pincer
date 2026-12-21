@@ -1,10 +1,10 @@
 # Roughcut — Build Plan & Scaffold Spec
 
-> **Status:** 🟢 BUILDING — **M0 + M1 done** (scaffold, shared core, tests, real-ffmpeg smoke). Next: **M2 + M3** (server foundation + assets/media services).
-> **Last updated:** 2026-12-20
+> **Status:** 🟢 BUILDING — **M0–M3 done** (scaffold, shared core, server foundation, assets/media services). Next: **M4** (web shell & project lifecycle).
+> **Last updated:** 2026-12-21
 > **Decided stack:** React + TypeScript + Vite (web) · Node + TypeScript + Fastify (local server) · pnpm workspace
 > **Design source of truth:** [`DESIGN.md`](../DESIGN.md) — **Paper Studio** tokens (light paper chrome + ink + cobalt + dark neutral monitor) + the clickable prototype (now `prototype/index.html` = `styles.css` + `themes/paper-studio.css`, plus `scenes.js` / `app.js`; variant entries archived in `prototype/` as `index-warm.html`, `index-blue-hour.html`, `index-pine.html`)
-> **Next action:** say **"continue"** (or "M2 + M3") → I build the server foundation + media services.
+> **Next action:** say **"continue"** → I build M4 (web shell from tokens, project picker, library with real sprites/waveforms, autosave).
 
 ---
 
@@ -18,8 +18,10 @@
 | Build plan / scaffold spec (this file) | ✅ reviewed — §1 defaults accepted ("these are good go ahead and begin") |
 | **M0** scaffold & tooling (`shared`, `server`, `web`, scripts, tokens shell) | ✅ done |
 | **M1** shared core (schema, layout, looks, transitions, builder, fast path) + tests + smoke | ✅ done — 128 tests green, real-ffmpeg smoke green |
-| **M2–M3** server foundation + assets/media services | ⬜ next |
-| **M4–M9** web shell, timeline, preview, inspector, export, hardening | ⬜ not started |
+| **M2** server foundation (settings, project store, projects/system routes, global API guard) | ✅ done — 57 server tests at the end of M2 |
+| **M3** assets & media services (multipart import, ffprobe, proxy/sprite/waveform, serial queue, Range, cancel) | ✅ done — asset route tests with real ffmpeg + real-HTTP prod smoke |
+| **M4–M9** web shell, timeline, preview, inspector, export, hardening | ⬜ next (M4) |
+| Open follow-ups from M3 | ⬜ bundle `ffmpeg`/`ffprobe` binaries + Onest TTF (exports need `font.ttf` in the job dir); today binaries come from PATH (`FFMPEG_PATH`/`FFPROBE_PATH` override). `pnpm smoke:ffmpeg` passes clean-fast/muted-silence/full-mp3; full-mp4/full-gif fail on Windows until the smoke job dir includes a font file |
 | v1.1 backlog | ⬜ parked (section 11) |
 
 **What "scaffold" meant here:** the folder tree, package boundaries, data contracts, API surface, pipeline rules and milestone gates — all fixed in this document before any code existed. M0 turned it into working packages; M1 filled the shared core.
@@ -264,6 +266,19 @@ Size/time estimates: static factors from the prototype, calibrated against the l
 - Autosave debounce **500 ms** on the web side; hard flush before export. Status bar shows `Saving… / Saved`.
 - `DELETE` removes the project folder after confirmation; assets not referenced by any shot can be pruned with a "Clean up unused media" action (v1.1).
 
+### 5.6 Media cache & asset rules (as built in M3)
+
+- **Folders:** `<slug>-<shortid>/{project.json, media/, exports/, .cache/}`; cache files are `proxies/<assetId>.mp4`, `sprites/<assetId>.jpg`, `waveforms/<assetId>.json` (stored on the asset as `.cache/...` relative paths).
+- **Uploads:** `multipart/form-data`, field `file`; streamed to `media/.upload-*.part`, capped at 20 GB (`maxUploadBytes`); empty → 400 `empty_file`; unreadable → 400 `unreadable_media` (temp deleted); duplicates renamed `clip-2.mp4`, `clip-3.mp4`; the original is copied into `media/`.
+- **Kinds (ffprobe):** `video` (real video stream), `audio` (audio-only), `image` (still png/jpeg/webp/bmp/tiff, duration 0). Video assets start with `proxy` + `sprite` `pending` and `waveform: none`; audio assets start with `waveform` `pending`; images have all `none`. Jobs are enqueued on import for the applicable kinds.
+- **Proxy:** fits inside 1280×1280 (`force_original_aspect_ratio=decrease`, even dims), H.264 CRF 24 `veryfast`, AAC 128k 48 kHz, `+faststart`, audio map optional (`0:a:0?`).
+- **Sprite:** one JPEG row, `cols 10 × rows 1`, frame width 160 px; sample rate `(cols + 0.5) / duration` fps so the tile always completes; asset records `cols`/`rows`.
+- **Waveform:** ffmpeg decodes to mono 8 kHz `f32le` on stdout; 400 bins, peak per bin normalised 0–1 (3 decimals), cached as JSON `{ "peaks": [...] }`.
+- **Media queue (`services/mediaQueue.ts`):** serial (concurrency 1), dedupes by `(projectId, assetId, kind)`, a failed job never blocks the next; events `start/done/failed/cancelled` update asset state through `store.mutate` (so `rev` bumps; a mutator returning `false` skips the write). `DELETE asset` removes queued jobs, aborts the running one and waits for it to settle; builders delete `.part` temp files on abort/failure. Queue shuts down (cancels all) when the app closes.
+- **Lazy rebuild:** `GET proxy|sprite|waveform` returns `202 { state: "building" }` when the artifact is missing or not `ready`, and re-enqueues the job (also after `failed`); states that don't apply to the asset kind (e.g. `proxy` on audio) → `404` `proxy_unavailable` / `sprite_unavailable` / `waveform_unavailable`.
+- **Range:** single-range `bytes=` on `file` and `proxy` → `206` + `Content-Range` + exact `Content-Length` (clamped at EOF); unsatisfiable/malformed ranges → `416` JSON `{ "error": "range_not_satisfiable" }` with `Content-Range: bytes */<size>`. `Accept-Ranges: bytes` is always sent.
+- **Reveal:** `POST /system/reveal` resolves `{ path }` inside `projectsDir` (`403 path_not_allowed` otherwise), `404 not_found` when the target is gone; Explorer/Finder/`xdg-open` failures are ignored.
+
 ---
 
 ## 6. Server design
@@ -271,27 +286,29 @@ Size/time estimates: static factors from the prototype, calibrated against the l
 ### 6.1 API surface
 
 All routes are prefixed `/api` and require `X-Roughcut-Token` (see 6.3). Bodies JSON unless noted.
+Errors are always JSON: `{ error: "<code>", message?: string }`, plus `issues` on validation errors and `project` on `409 rev_conflict`. Codes in use: `unauthorized`, `origin_not_allowed`, `host_not_allowed`, `not_found`, `project_not_found`, `invalid_body`, `invalid_name`, `invalid_id`, `invalid_project`, `id_mismatch`, `rev_conflict`, `path_not_allowed`, `asset_not_found`, `asset_in_use`, `no_file`, `empty_file`, `unreadable_media`, `file_too_large`, `proxy_unavailable`, `sprite_unavailable`, `waveform_unavailable`, `range_not_satisfiable`, `file_missing`, `waveform_unreadable`.
 
 | Method | Route | Purpose | Notes |
 |---|---|---|---|
 | GET | `/health` | `{ ok, version, ffmpeg: { available, version }, ffprobe: { available } }` | Used by boot + diagnostics |
-| GET | `/system` | `{ projectsDir, platform, canReveal, config }` | |
-| GET | `/projects` | List projects (id, name, updatedAt, shotCount, thumbnail?) | Directory scan |
+| GET | `/system` | `{ projectsDir, platform, canReveal, config }` | Effective projects dir + settings snapshot |
+| PUT | `/system/settings` | `{ lastOpenedProjectId?, previewQuality? }` → `{ config }` | Atomic write to app-data `config.json`; `projectsDir` there is boot-only |
+| GET | `/projects` | `{ projects: [{ id, name, updatedAt, shotCount, duration }] }` | Directory scan, newest first |
 | POST | `/projects` | `{ name? }` → creates folder + `project.json` → Project | |
 | GET | `/projects/:id` | Full project doc | |
 | PUT | `/projects/:id` | `{ rev, project }` → `{ rev, updatedAt }` | 409 on rev mismatch |
 | DELETE | `/projects/:id` | Remove project folder | |
-| POST | `/projects/:id/assets` | `multipart/form-data` file → probes, stores in `media/`, queues proxy/sprite/waveform → Asset | Streams to disk; 400 on unreadable media |
-| DELETE | `/projects/:id/assets/:assetId` | Only if no shot/music references it | 409 otherwise |
+| POST | `/projects/:id/assets` | `multipart/form-data` `file` → `201 { asset, rev }` | Streams to `media/.upload-*.part`; 400 `no_file`/`empty_file`/`unreadable_media`; 413 `file_too_large`; queues jobs |
+| DELETE | `/projects/:id/assets/:assetId` | `{ ok: true, rev }`; only if no shot/music references it | 409 `asset_in_use`; cancels jobs, removes original + cache files |
 | GET | `/projects/:id/assets/:assetId/file` | Original file, HTTP Range | For Full preview / images |
-| GET | `/projects/:id/assets/:assetId/proxy` | Proxy MP4, HTTP Range | `202` while building (client keeps original) |
-| GET | `/projects/:id/assets/:assetId/sprite` | Filmstrip sprite JPEG | Cached file |
-| GET | `/projects/:id/assets/:assetId/waveform` | `{ peaks: number[] }` (400 bins, 0–1) | Cached JSON |
+| GET | `/projects/:id/assets/:assetId/proxy` | Proxy MP4, HTTP Range | `202 { state: "building" }` while missing/building (lazy re-queue); 404 `proxy_unavailable` |
+| GET | `/projects/:id/assets/:assetId/sprite` | Filmstrip sprite JPEG | `202` while building; 404 `sprite_unavailable` |
+| GET | `/projects/:id/assets/:assetId/waveform` | `{ peaks: number[] }` (400 bins, 0–1) | `202` while building; 404 `waveform_unavailable` |
 | POST | `/projects/:id/exports` | `{ presetId }` → `{ jobId }` | Requires saved doc; one export slot |
 | GET | `/projects/:id/exports/:jobId` | Status snapshot (reconnect fallback) | |
 | GET | `/projects/:id/exports/:jobId/events` | **SSE** progress/result stream | See event shapes below |
 | POST | `/projects/:id/exports/:jobId/cancel` | SIGTERM → 2 s → SIGKILL (kill tree on Windows) | |
-| POST | `/system/reveal` | `{ path }` → opens file/folder in Explorer/Finder | Path must resolve inside `projectsDir` |
+| POST | `/system/reveal` | `{ path }` → `{ ok: true }` opens file/folder in Explorer/Finder | 403 `path_not_allowed` outside `projectsDir`; 404 `not_found` if missing |
 
 **SSE event shapes**
 
@@ -304,7 +321,7 @@ All routes are prefixed `/api` and require `X-Roughcut-Token` (see 6.3). Bodies 
 
 ### 6.2 Job queue (`services/jobQueue.ts`, `ffmpeg.ts`)
 
-- **Media queue:** serial (concurrency 1), low priority — proxy, sprite, waveform, probe retries. Each job has `{ id, projectId, assetId, kind, state, error }` and is re-derivable at startup (anything not `ready` is re-queued lazily when requested).
+- **Media queue (`services/mediaQueue.ts`, built in M3):** serial (concurrency 1), low priority — proxy, sprite, waveform. Jobs are identified by `(projectId, assetId, kind)`, dedupe while queued/running, and are re-derivable lazily on request; asset states in `project.json` are the source of truth.
 - **Export slot:** one at a time; second request → `409` ("An export is already running").
 - **Progress parsing:** spawn `ffmpeg` with `-progress pipe:1`; parse `frame=`, `fps=`, `out_time_us=`, `speed=`, `progress=continue|end`; keep the last 50 stderr lines in a ring buffer for errors.
 - **Cancel:** `SIGTERM`, wait 2 s, `SIGKILL`; Windows: `taskkill /pid <pid> /T /F`. Delete partial output file.
@@ -390,8 +407,8 @@ Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, an
 |---|---|---|---|---|
 | **M0** ✅ | Repo scaffold & tooling | S | Move prototype (Paper Studio `index.html` + variant entries, `styles.css`, `themes/`, `scenes.js`, `app.js`) → `prototype/`; pnpm workspace (`web`, `server`, `shared`); tsconfig base; Biome; Vitest; scripts (`dev`, `build`, `start`, `check`, `test`, `smoke:ffmpeg`, `e2e`); placeholder web shell using `tokens.css` (Paper Studio tokens); `.gitignore`; `.npmrc` (fetch timeouts) | **✅ done** — `pnpm dev` boots Vite + Fastify with a token-checked `/api/health`; `pnpm check` green |
 | **M1** ✅ | Shared core | M | Zod schemas, `layout()`, look/transition/preset tables, `buildExportCommand()`, fast path, time helpers; tests incl. snapshots + edge cases | **✅ done** — 5 snapshots + explicit cases pass (128 Vitest tests total); `pnpm smoke:ffmpeg` passes on system ffmpeg 9.0.2; server + web both import `@roughcut/shared` |
-| **M2** | Server foundation | M | config/paths, security (token, origin, confinement), project store (atomic, rev, 409), projects CRUD, health/system, settings file, static serving | Route tests with temp dirs: create/list/get/put(rev conflict)/delete |
-| **M3** | Assets & media services | M | multipart streaming import, ffprobe, asset CRUD, proxy/sprite/waveform builders, serial job queue, range serving, cancel; ffmpeg-generated test fixtures | Import a generated 1080p test clip → proxy/sprite/waveform reach `ready`; Range request works; cancel leaves no partial file |
+| **M2** ✅ | Server foundation | M | config/paths, security (token, origin, confinement), project store (atomic, rev, 409), projects CRUD, health/system, settings file, static serving | **✅ done** — route tests with temp dirs cover create/list/get/put(rev conflict)/delete, system settings, confined reveal; global `/api` guard + SSE-query token rule; 57 server tests green |
+| **M3** ✅ | Assets & media services | M | multipart streaming import, ffprobe, asset CRUD, proxy/sprite/waveform builders, serial job queue, range serving, cancel; ffmpeg-generated test fixtures | **✅ done** — import of a generated 1080p clip reaches `ready` for proxy + sprite (audio reaches `ready` for waveform); Range/416 verified; mid-build delete cancels jobs and leaves no partial files; real-HTTP prod smoke green. Open: bundle ffmpeg/ffprobe + Onest font (see §0) |
 | **M4** | Web shell & project lifecycle | M | App shell from tokens (TopBar/Library/Viewer/Timeline/Inspector/StatusBar), project picker + first-run, create/open/rename, library with real sprites + waveform, timeline renders from `layout()`, autosave + save pill, selection + inspector skeleton | Reload restores last project; editing a field autosaves within 0.5 s; two tabs editing → 409 path shows reload toast |
 | **M5** | Timeline editing + history | L | Trim handles, reorder drag, split, ripple delete, speed, zoom/fit, ruler, playhead scrub, music/text/caption blocks, transition chips + picker; undo/redo + history popover; hotkeys part 1 | A 10-edit session undoes/redoes to identical docs; drag math matches `layout()`; no editing action bypasses history |
 | **M6** | Preview player | L | `PlayerController`: pooled video playback, proxy use, cut swaps, transitions (2-pool), look CSS + vignette, text/caption overlays, music + approximated ducking, hold-to-compare, draft/full, transport, frame-step, cut-jump | Playback of a 3-shot cut runs cut-to-cut at correct times; scrubbing matches timecode; speed 2× plays source at 2× |
@@ -399,7 +416,7 @@ Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, an
 | **M8** | Export & under the hood | M | Export sheet states; estimates (calibrated); fast path + hint; job start via API; SSE progress/cancel/log; done state with real file + reveal; command popover from shared builder | Real export of a 3-shot fixture produces a playable MP4 (ffprobe verified); cancel kills ffmpeg and deletes partial; fast path copies in < 1 s on the fixture |
 | **M9** | Hardening & polish | M | Playwright smoke (import → trim → look → text → export → ffprobe assert); empty/error states; a11y pass; performance pass; README run docs; final DESIGN.md sync | `pnpm e2e` green on Windows; 100-shot project drags ≥ 50 fps; no console errors on the happy path |
 
-**Ordering note:** M1–M3 are backend-shaped; M4–M7 are UI-shaped; M8 closes the loop. If you want to *see* something earlier, I can interleave M4 right after M2 with a mocked asset layer — say so and I'll re-sequence.
+**Ordering note:** M0–M3 (the backend) are done; M4–M7 are UI-shaped; M8 closes the loop. Next up is M4.
 
 ---
 
@@ -409,7 +426,7 @@ Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, an
 - **Server integration (Vitest + real ffmpeg):** routes against a temp `projectsDir`; fixtures generated on the fly with `ffmpeg -f lavfi -i testsrc2=… -f lavfi -i sine=…` (no binary media committed); proxy/sprite/waveform/export jobs; 409 rev conflict; 401/403 security cases; cancel.
 - **E2E (Playwright, Chromium):** one smoke path — create project → import fixture → trim → look → add text → export 1080p → assert the file with ffprobe (duration within 0.15 s, video + audio streams present) → reopen project and confirm it persisted. Plus a fast-path export and a cancel case.
 - **Performance budgets:** editor interactive < 1.5 s after load; project load < 300 ms; playhead tick causes zero React commits; 100 clips + drag ≥ 50 fps; no autosave write more than twice a second.
-- **Gates:** `pnpm check` (Biome + `tsc -b`) and `pnpm test` must pass at every milestone; `pnpm e2e` at M9.
+- **Gates:** `pnpm check` (Biome + `tsc -b`) and `pnpm test` must pass at every milestone; `pnpm e2e` at M9. Current suite: **224 tests / 23 files** (shared core + server stores, routes, ffmpeg runner, real-ffmpeg builders & asset routes).
 
 ---
 
