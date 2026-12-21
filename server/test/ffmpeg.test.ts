@@ -51,7 +51,7 @@ describe('runBinary', () => {
     try {
       await runBinary(process.execPath, [
         '-e',
-        'for (let i = 0; i < 60; i += 1) console.error(`err-${i}`); process.exit(3)',
+        'for (let i = 0; i < 60; i += 1) console.error("err-" + i); process.exit(3)',
       ])
     } catch (error) {
       caught = error
