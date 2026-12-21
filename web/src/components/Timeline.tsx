@@ -1,10 +1,23 @@
-import { clamp, fmtDur, layout, lookChanged, transitionDef } from '@roughcut/shared'
-import type { CSSProperties } from 'react'
+import {
+  clamp,
+  fmtDur,
+  fmtTC,
+  layout,
+  lookChanged,
+  MIN_SHOT_SOURCE,
+  shotAtTime,
+  transitionDef,
+  trimShot as trimShotOperation,
+} from '@roughcut/shared'
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { mediaUrl } from '../lib/api'
+import { splitAtPlayhead } from '../lib/editingCommands'
+import { reorderTarget, timeAtClientX } from '../lib/timelineMath'
 import { useEditorStore } from '../stores/editor'
 import { useProjectStore } from '../stores/project'
 import { ScissorsIcon, TextIcon } from './icons'
+import { TransitionPicker } from './TransitionPicker'
 import { Waveform } from './Waveform'
 
 const RAIL_WIDTH = 54
@@ -24,8 +37,17 @@ export function Timeline() {
   const select = useEditorStore((s) => s.select)
   const zoom = useEditorStore((s) => s.zoom)
   const setZoom = useEditorStore((s) => s.setZoom)
+  const playheadSec = useEditorStore((s) => s.playheadSec)
+  const setPlayhead = useEditorStore((s) => s.setPlayhead)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const videoLaneRef = useRef<HTMLDivElement>(null)
   const [scrollWidth, setScrollWidth] = useState(0)
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [dropTarget, setDropTarget] = useState<number | null>(null)
+  const [transitionAnchor, setTransitionAnchor] = useState<{
+    shotId: string
+    element: HTMLElement
+  } | null>(null)
 
   useEffect(() => {
     const element = scrollRef.current
@@ -55,6 +77,7 @@ export function Timeline() {
   const pxPerSec = fit * zoom
   const laneWidth = Math.max(total * pxPerSec, avail) + 8
   const contentWidth = RAIL_WIDTH + laneWidth
+  const playhead = Math.min(playheadSec, total)
 
   const step = RULER_STEPS.find((candidate) => candidate * pxPerSec >= 62) ?? 120
   const ticks: Array<{ key: number; major: boolean; left: number; label: string | null }> = []
@@ -68,6 +91,7 @@ export function Timeline() {
     })
   }
 
+  const doc = project
   const projectId = project.id
   const assetsById = new Map(project.assets.map((asset) => [asset.id, asset]))
   const musicAsset = project.music ? assetsById.get(project.music.assetId) : undefined
@@ -79,6 +103,12 @@ export function Timeline() {
         (Math.min(textOverlay.end, total) - clamp(textOverlay.start, 0, total)) * pxPerSec,
       )
     : 0
+  const splitTarget = shotAtTime(project, playhead)
+  const canSplit = Boolean(
+    splitTarget &&
+      playhead - splitTarget.placed.start >= MIN_SHOT_SOURCE / splitTarget.shot.speed - 1e-6 &&
+      splitTarget.placed.end - playhead >= MIN_SHOT_SOURCE / splitTarget.shot.speed - 1e-6,
+  )
 
   function shotBackground(assetId: string): CSSProperties {
     const asset = assetsById.get(assetId)
@@ -94,21 +124,149 @@ export function Timeline() {
     return {}
   }
 
+  function startScrub(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    const rect = event.currentTarget.getBoundingClientRect()
+    const setFromX = (clientX: number) => {
+      setPlayhead(timeAtClientX(clientX, rect.left, pxPerSec, total))
+    }
+    setFromX(event.clientX)
+    function move(pointerEvent: PointerEvent) {
+      setFromX(pointerEvent.clientX)
+    }
+    function up() {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+
+  function startTrim(
+    event: ReactPointerEvent<HTMLSpanElement>,
+    shotId: string,
+    edge: 'in' | 'out',
+  ) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    const shot = doc.shots.find((candidate) => candidate.id === shotId)
+    const asset = shot ? assetsById.get(shot.assetId) : undefined
+    if (!shot || !asset) return
+    select({ kind: 'shot', id: shotId })
+    const startX = event.clientX
+    const initialIn = shot.srcIn
+    const initialOut = shot.srcOut
+    const speed = shot.speed
+    const assetDuration = asset.duration
+    const store = useProjectStore.getState()
+    store.beginGesture('Trimmed a shot')
+
+    function move(pointerEvent: PointerEvent) {
+      const sourceDelta = ((pointerEvent.clientX - startX) / pxPerSec) * speed
+      useProjectStore.getState().gestureEdit((draft) => {
+        const current = draft.shots.find((candidate) => candidate.id === shotId)
+        if (!current) return
+        if (edge === 'in') {
+          const desired = clamp(initialIn + sourceDelta, 0, initialOut - MIN_SHOT_SOURCE)
+          trimShotOperation(draft, shotId, edge, desired - current.srcIn)
+        } else {
+          const desired = clamp(
+            initialOut + sourceDelta,
+            initialIn + MIN_SHOT_SOURCE,
+            assetDuration,
+          )
+          trimShotOperation(draft, shotId, edge, desired - current.srcOut)
+        }
+      })
+    }
+    function up() {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      useProjectStore.getState().endGesture()
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+
+  function startClipPointer(event: ReactPointerEvent<HTMLElement>, shotId: string) {
+    if (event.button !== 0 || (event.target as HTMLElement).closest('.trim')) return
+    event.preventDefault()
+    select({ kind: 'shot', id: shotId })
+    const startX = event.clientX
+    const lane = videoLaneRef.current
+    if (!lane) return
+    const laneLeft = lane.getBoundingClientRect().left
+    const shotIds = doc.shots.map((shot) => shot.id)
+    let dragging = false
+
+    const targetAt = (clientX: number) => {
+      const time = timeAtClientX(clientX, laneLeft, pxPerSec, total)
+      return reorderTarget(layoutResult, shotIds, shotId, time)
+    }
+    function move(pointerEvent: PointerEvent) {
+      if (!dragging && Math.abs(pointerEvent.clientX - startX) <= 7) return
+      if (!dragging) {
+        dragging = true
+        setDraggingId(shotId)
+      }
+      setDropTarget(targetAt(pointerEvent.clientX))
+    }
+    function cleanup() {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+      setDraggingId(null)
+      setDropTarget(null)
+    }
+    function up(pointerEvent: PointerEvent) {
+      if (dragging) {
+        const target = targetAt(pointerEvent.clientX)
+        if (target >= 0) useProjectStore.getState().reorderShot(shotId, target)
+      }
+      cleanup()
+    }
+    function cancel() {
+      cleanup()
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+  }
+
+  let dropIndicatorTime: number | null = null
+  if (draggingId && dropTarget !== null) {
+    const from = project.shots.findIndex((shot) => shot.id === draggingId)
+    const insertion = from < dropTarget ? dropTarget + 1 : dropTarget
+    dropIndicatorTime = layoutResult.shots[insertion]?.start ?? total
+  }
+
   return (
-    <section className="timeline preview-only" aria-label="Timeline">
+    <section className="timeline" aria-label="Timeline">
       <div className="tl-bar">
         <button
           type="button"
           className="tl-btn"
-          disabled
-          title="Splitting arrives with timeline editing in M5"
+          disabled={!canSplit}
+          title={
+            canSplit
+              ? 'Split the shot at the playhead (S)'
+              : 'Park the playhead inside a shot to split it'
+          }
+          onClick={splitAtPlayhead}
+          aria-keyshortcuts="S"
         >
           <ScissorsIcon />
           <span>Split</span>
           <kbd>S</kbd>
         </button>
         <span className="tl-hint">
-          Timeline preview — trimming, reordering and transitions arrive in M5
+          Drag edges to trim · drag shots to reorder · + adds a transition
         </span>
         <div className="tl-zoom">
           <label htmlFor="tlZoom">Zoom</label>
@@ -134,10 +292,21 @@ export function Timeline() {
       </div>
 
       <div className="tl-scroll" ref={scrollRef}>
-        <div className="tl-content" style={{ width: contentWidth }}>
+        <div className="tl-content" style={{ width: `${contentWidth.toFixed(1)}px` }}>
           <div className="tl-row ruler">
             <div className="tl-head">TIME</div>
-            <div className="tl-lane ruler-lane" style={{ width: laneWidth }}>
+            <div
+              className="tl-lane ruler-lane"
+              style={{ width: `${laneWidth.toFixed(1)}px` }}
+              role="slider"
+              tabIndex={0}
+              aria-label="Playhead"
+              aria-valuemin={0}
+              aria-valuemax={total}
+              aria-valuenow={Number(playhead.toFixed(3))}
+              aria-valuetext={fmtTC(playhead)}
+              onPointerDown={startScrub}
+            >
               {ticks.map((tick) => (
                 <span key={tick.key}>
                   <span
@@ -156,7 +325,11 @@ export function Timeline() {
 
           <div className="tl-row video">
             <div className="tl-head">V1</div>
-            <div className="tl-lane video" style={{ width: laneWidth }}>
+            <div
+              className="tl-lane video"
+              style={{ width: `${laneWidth.toFixed(1)}px` }}
+              ref={videoLaneRef}
+            >
               {layoutResult.shots.length === 0 ? (
                 <span className="lane-ghost" style={{ left: 14 }}>
                   Your cut appears here — add a clip from the media shelf.
@@ -174,12 +347,14 @@ export function Timeline() {
                     <button
                       key={shot.id}
                       type="button"
-                      className={`clip${selected ? ' selected' : ''}`}
+                      className={`clip${selected ? ' selected' : ''}${draggingId === shot.id ? ' dragging' : ''}`}
+                      data-shot-id={shot.id}
                       style={{
                         left: `${x.toFixed(1)}px`,
                         width: `${Math.max(6, width - 2).toFixed(1)}px`,
                         ...shotBackground(shot.assetId),
                       }}
+                      onPointerDown={(event) => startClipPointer(event, shot.id)}
                       onClick={() => select({ kind: 'shot', id: shot.id })}
                       aria-label={`${asset?.name ?? 'Clip'}, ${fmtDur(placed.duration)}${selected ? ', selected' : ''}`}
                     >
@@ -198,30 +373,58 @@ export function Timeline() {
                           </span>
                         </span>
                       )}
+                      <span
+                        className="trim left"
+                        data-trim="left"
+                        title="Drag to trim the start"
+                        onPointerDown={(event) => startTrim(event, shot.id, 'in')}
+                      />
+                      <span
+                        className="trim right"
+                        data-trim="right"
+                        title="Drag to trim the end"
+                        onPointerDown={(event) => startTrim(event, shot.id, 'out')}
+                      />
                     </button>
                   )
                 })
               )}
               {layoutResult.shots.map((placed) => {
                 const shot = project.shots[placed.index]
-                if (!shot?.transition || placed.index === 0) return null
+                if (!shot || placed.index === 0) return null
+                const label = shot.transition ? transitionDef(shot.transition).label : null
                 return (
-                  <span
+                  <button
                     key={`gap-${shot.id}`}
-                    className="gap-chip on"
+                    type="button"
+                    className={`gap-chip${shot.transition ? ' on' : ''}${transitionAnchor?.shotId === shot.id ? ' open' : ''}`}
                     style={{ left: `${(placed.start * pxPerSec).toFixed(1)}px` }}
-                    title={`Transition: ${transitionDef(shot.transition).label}`}
+                    title={label ? `${label} — click to change` : 'Add a transition here'}
+                    aria-label={
+                      label
+                        ? `Transition: ${label}`
+                        : `Add a transition before ${assetsById.get(shot.assetId)?.name ?? 'shot'}`
+                    }
+                    onClick={(event) =>
+                      setTransitionAnchor({ shotId: shot.id, element: event.currentTarget })
+                    }
                   >
-                    <span className="gap-dot" />
-                  </span>
+                    {shot.transition ? <span className="gap-dot" /> : '+'}
+                  </button>
                 )
               })}
+              {dropIndicatorTime !== null ? (
+                <span
+                  className="drop-indicator"
+                  style={{ left: `${(dropIndicatorTime * pxPerSec).toFixed(1)}px` }}
+                />
+              ) : null}
             </div>
           </div>
 
           <div className="tl-row audio">
             <div className="tl-head">A1</div>
-            <div className="tl-lane audio" style={{ width: laneWidth }}>
+            <div className="tl-lane audio" style={{ width: `${laneWidth.toFixed(1)}px` }}>
               {project.music && musicAsset ? (
                 <button
                   type="button"
@@ -248,7 +451,7 @@ export function Timeline() {
 
           <div className="tl-row text">
             <div className="tl-head">T1</div>
-            <div className="tl-lane text" style={{ width: laneWidth }}>
+            <div className="tl-lane text" style={{ width: `${laneWidth.toFixed(1)}px` }}>
               {textOverlay ? (
                 <button
                   type="button"
@@ -272,7 +475,7 @@ export function Timeline() {
           {hasCaptionRow && captions ? (
             <div className="tl-row text">
               <div className="tl-head">C1</div>
-              <div className="tl-lane text" style={{ width: laneWidth }}>
+              <div className="tl-lane text" style={{ width: `${laneWidth.toFixed(1)}px` }}>
                 {captions.cues.map((item) => (
                   <button
                     key={`${item.start}-${item.end}`}
@@ -292,9 +495,19 @@ export function Timeline() {
             </div>
           ) : null}
 
-          <div className="playhead" style={{ left: RAIL_WIDTH }} />
+          <div
+            className="playhead"
+            style={{ left: `${(RAIL_WIDTH + playhead * pxPerSec).toFixed(1)}px` }}
+          />
         </div>
       </div>
+      {transitionAnchor ? (
+        <TransitionPicker
+          shotId={transitionAnchor.shotId}
+          anchor={transitionAnchor.element}
+          onClose={() => setTransitionAnchor(null)}
+        />
+      ) : null}
     </section>
   )
 }

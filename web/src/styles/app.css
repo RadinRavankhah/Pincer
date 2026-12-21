@@ -761,3 +761,30 @@
 .shortcuts-note {
   margin-top: 14px;
 }
+
+/* ── M5 timeline editing ───────────────────────────────────────── */
+.drop-indicator {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  width: 3px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--tape);
+  box-shadow: 0 0 0 3px var(--tape-wash);
+  pointer-events: none;
+  z-index: 10;
+}
+
+.transition-popover {
+  padding: 8px;
+}
+
+.transition-popover .trans-item .tick {
+  margin-left: auto;
+  color: var(--tape);
+}
+
+.transition-popover .menu-note {
+  margin: 8px 5px 3px;
+}
