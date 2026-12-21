@@ -1,5 +1,7 @@
 import { fmtTC, layout } from '@roughcut/shared'
+import { jumpToCut } from '../lib/editingCommands'
 import { messageOf } from '../lib/projectActions'
+import { useEditorStore } from '../stores/editor'
 import { useProjectStore } from '../stores/project'
 import { useSystemStore } from '../stores/system'
 import { pushToast } from '../stores/ui'
@@ -8,8 +10,10 @@ import { FullscreenIcon, NextCutIcon, PlayIcon, PrevCutIcon } from './icons'
 export function Transport() {
   const project = useProjectStore((s) => s.project)
   const quality = useSystemStore((s) => s.config.previewQuality)
+  const playheadSec = useEditorStore((s) => s.playheadSec)
   if (!project) return null
   const total = layout(project).total
+  const hasShots = project.shots.length > 0
 
   function chooseQuality(next: 'draft' | 'full') {
     if (next === quality) return
@@ -25,8 +29,9 @@ export function Transport() {
         <button
           type="button"
           className="icon-btn"
-          disabled
-          title="Previous cut arrives with the preview player in M6"
+          disabled={!hasShots}
+          title="Previous cut ([)"
+          onClick={() => jumpToCut(-1)}
           aria-label="Previous cut"
         >
           <PrevCutIcon />
@@ -43,14 +48,15 @@ export function Transport() {
         <button
           type="button"
           className="icon-btn"
-          disabled
-          title="Next cut arrives with the preview player in M6"
+          disabled={!hasShots}
+          title="Next cut (])"
+          onClick={() => jumpToCut(1)}
           aria-label="Next cut"
         >
           <NextCutIcon />
         </button>
         <span className="timecode" aria-live="off">
-          <span>{fmtTC(0)}</span>
+          <span>{fmtTC(Math.min(playheadSec, total))}</span>
           <span className="tc-total"> / {fmtTC(total)}</span>
         </span>
       </div>

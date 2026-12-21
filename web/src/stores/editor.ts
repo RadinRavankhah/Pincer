@@ -14,12 +14,14 @@ interface EditorState {
   selection: Selection
   inspectorTab: InspectorTab
   zoom: number
+  playheadSec: number
   uploadingName: string | null
   uploadingIndex: number
   uploadingTotal: number
   select(selection: Selection): void
   setInspectorTab(tab: InspectorTab): void
   setZoom(zoom: number): void
+  setPlayhead(seconds: number): void
   setUploading(state: { name: string | null; index?: number; total?: number }): void
   reset(): void
 }
@@ -29,6 +31,7 @@ export const useEditorStore = create<EditorState>((set) => {
     selection: null as Selection,
     inspectorTab: 'trim' as InspectorTab,
     zoom: 1,
+    playheadSec: 0,
     uploadingName: null as string | null,
     uploadingIndex: 0,
     uploadingTotal: 0,
@@ -43,6 +46,9 @@ export const useEditorStore = create<EditorState>((set) => {
     },
     setZoom(zoom) {
       set({ zoom: Math.min(3, Math.max(1, zoom)) })
+    },
+    setPlayhead(seconds) {
+      set({ playheadSec: Number.isFinite(seconds) ? Math.max(0, seconds) : 0 })
     },
     setUploading({ name, index = 0, total = 0 }) {
       set({ uploadingName: name, uploadingIndex: index, uploadingTotal: total })

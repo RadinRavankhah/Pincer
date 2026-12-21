@@ -16,6 +16,8 @@ export interface ToastItem {
 
 interface UiState {
   toasts: ToastItem[]
+  shortcutsOpen: boolean
+  setShortcutsOpen(open: boolean): void
   pushToast(message: string, options?: ToastOptions): number
   dismissToast(id: number): void
 }
@@ -24,6 +26,10 @@ let nextToastId = 1
 
 export const useUiStore = create<UiState>((set) => ({
   toasts: [],
+  shortcutsOpen: false,
+  setShortcutsOpen(shortcutsOpen) {
+    set({ shortcutsOpen })
+  },
   pushToast(message, options = {}) {
     const id = nextToastId
     nextToastId += 1

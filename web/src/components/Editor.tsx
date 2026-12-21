@@ -1,22 +1,45 @@
+import { layout } from '@roughcut/shared'
 import { useEffect } from 'react'
 import { flushSave, scheduleSave } from '../lib/autosave'
+import {
+  jumpToCut,
+  removeSelectedShot,
+  splitAtPlayhead,
+  stepFrame,
+  trimSelectedAt,
+} from '../lib/editingCommands'
 import { refreshProjectFromServer } from '../lib/projectActions'
 import { hasPendingMedia } from '../lib/sync'
 import { useEditorStore } from '../stores/editor'
 import { useProjectStore } from '../stores/project'
+import { useUiStore } from '../stores/ui'
 import { Inspector } from './Inspector'
 import { Library } from './Library'
+import { ShortcutsModal } from './ShortcutsModal'
 import { StatusBar } from './StatusBar'
 import { Timeline } from './Timeline'
 import { TopBar } from './TopBar'
 import { Viewer } from './Viewer'
 
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement ||
+    target.isContentEditable
+  )
+}
+
 export function Editor() {
   const project = useProjectStore((s) => s.project)
   const dirty = useProjectStore((s) => s.dirty)
   const selection = useEditorStore((s) => s.selection)
+  const playheadSec = useEditorStore((s) => s.playheadSec)
+  const shortcutsOpen = useUiStore((s) => s.shortcutsOpen)
   const projectId = project?.id ?? null
   const pending = project ? hasPendingMedia(project) : false
+  const total = project ? layout(project).total : 0
 
   // 500 ms debounced autosave; every doc edit creates a new object and resets the timer.
   useEffect(() => {
@@ -49,8 +72,75 @@ export function Editor() {
   }, [project, selection])
 
   useEffect(() => {
+    if (playheadSec > total) useEditorStore.getState().setPlayhead(total)
+  }, [playheadSec, total])
+
+  useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') useEditorStore.getState().select(null)
+      const ui = useUiStore.getState()
+      if (event.key === 'Escape') {
+        if (ui.shortcutsOpen) ui.setShortcutsOpen(false)
+        else useEditorStore.getState().select(null)
+        return
+      }
+      if (isTypingTarget(event.target)) return
+
+      const projectStore = useProjectStore.getState()
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+        event.preventDefault()
+        if (event.shiftKey) projectStore.redo()
+        else projectStore.undo()
+        return
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
+        event.preventDefault()
+        projectStore.redo()
+        return
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+
+      switch (event.key) {
+        case '?':
+          event.preventDefault()
+          ui.setShortcutsOpen(!ui.shortcutsOpen)
+          break
+        case 's':
+        case 'S':
+          event.preventDefault()
+          splitAtPlayhead()
+          break
+        case 'i':
+        case 'I':
+          event.preventDefault()
+          trimSelectedAt('in')
+          break
+        case 'o':
+        case 'O':
+          event.preventDefault()
+          trimSelectedAt('out')
+          break
+        case 'Delete':
+          if (removeSelectedShot()) event.preventDefault()
+          break
+        case '[':
+          event.preventDefault()
+          jumpToCut(-1)
+          break
+        case ']':
+          event.preventDefault()
+          jumpToCut(1)
+          break
+        case 'ArrowLeft':
+          event.preventDefault()
+          stepFrame(-1)
+          break
+        case 'ArrowRight':
+          event.preventDefault()
+          stepFrame(1)
+          break
+        default:
+          break
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -78,6 +168,7 @@ export function Editor() {
         <Inspector />
       </div>
       <StatusBar />
+      {shortcutsOpen ? <ShortcutsModal /> : null}
     </div>
   )
 }

@@ -733,3 +733,31 @@
   align-items: center;
   gap: 7px;
 }
+
+/* ── M5 shortcuts & playhead ───────────────────────────────────── */
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+
+.shortcuts-modal {
+  position: relative;
+  z-index: 1;
+}
+
+.key-future {
+  display: inline-block;
+  margin-left: 7px;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--mute);
+  font: 500 9px var(--mono);
+}
+
+.shortcuts-note {
+  margin-top: 14px;
+}

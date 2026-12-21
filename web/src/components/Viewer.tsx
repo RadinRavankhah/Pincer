@@ -1,4 +1,4 @@
-import { fmtTC, frameSize, layout, RATIOS } from '@roughcut/shared'
+import { clamp, fmtTC, frameSize, layout, RATIOS, shotAtTime } from '@roughcut/shared'
 import { type CSSProperties, type DragEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { mediaUrl } from '../lib/api'
 import { importFiles } from '../lib/projectActions'
@@ -26,7 +26,7 @@ function useStageSize(ref: React.RefObject<HTMLDivElement | null>) {
 
 export function Viewer() {
   const project = useProjectStore((s) => s.project)
-  const selection = useEditorStore((s) => s.selection)
+  const playheadSec = useEditorStore((s) => s.playheadSec)
   const uploadingName = useEditorStore((s) => s.uploadingName)
   const stageRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -54,19 +54,37 @@ export function Viewer() {
   const total = layoutResult.total
   const hasShots = project.shots.length > 0
   const assetsById = new Map(project.assets.map((asset) => [asset.id, asset]))
-  const selectedShot =
-    selection?.kind === 'shot' ? project.shots.find((shot) => shot.id === selection.id) : undefined
-  const displayShot = selectedShot ?? project.shots[0]
+  const active = shotAtTime(project, Math.min(playheadSec, total))
+  const displayShot = active?.shot ?? project.shots[project.shots.length - 1]
   const posterAsset = displayShot ? assetsById.get(displayShot.assetId) : undefined
   const spriteUrl =
     posterAsset && posterAsset.sprite.state === 'ready'
       ? mediaUrl(project.id, posterAsset.id, 'sprite')
       : ''
+  const placed = displayShot
+    ? layoutResult.shots[project.shots.findIndex((shot) => shot.id === displayShot.id)]
+    : undefined
+  const sourceTime = displayShot
+    ? clamp(
+        displayShot.srcIn +
+          (Math.min(playheadSec, total) - (placed?.start ?? 0)) * displayShot.speed,
+        displayShot.srcIn,
+        displayShot.srcOut,
+      )
+    : 0
+  const spriteCols = posterAsset?.sprite.cols ?? 10
+  const spriteIndex =
+    posterAsset && posterAsset.duration > 0
+      ? Math.min(
+          spriteCols - 1,
+          Math.max(0, Math.floor((sourceTime / posterAsset.duration) * spriteCols)),
+        )
+      : 0
   const posterStyle: CSSProperties = spriteUrl
     ? {
         backgroundImage: `url("${spriteUrl}")`,
-        backgroundSize: '1000% 100%',
-        backgroundPosition: '0% 50%',
+        backgroundSize: `${spriteCols * 100}% 100%`,
+        backgroundPosition: `${spriteCols > 1 ? (spriteIndex / (spriteCols - 1)) * 100 : 0}% 50%`,
         backgroundRepeat: 'no-repeat',
       }
     : {}
@@ -77,8 +95,10 @@ export function Viewer() {
   const canvasPixels = frameSize(project.canvas.ratio, 1080)
 
   const text = project.text
-  const showText = Boolean(text && hasShots && text.start <= 1e-6 && text.end >= 0)
-  const cue = project.captions?.cues.find((item) => item.start <= 1e-6 && item.end >= 0)
+  const showText = Boolean(text && hasShots && playheadSec >= text.start && playheadSec <= text.end)
+  const cue = project.captions?.cues.find(
+    (item) => playheadSec >= item.start && playheadSec <= item.end,
+  )
 
   function openPicker() {
     inputRef.current?.click()
@@ -212,7 +232,8 @@ export function Viewer() {
         {hasShots ? (
           <div className="stage-foot">
             <span className="synthetic-note">
-              Poster frame · cut length {fmtTC(total)} · playback arrives in M6
+              Poster frame · {fmtTC(Math.min(playheadSec, total))} / {fmtTC(total)} · playback
+              arrives in M6
             </span>
           </div>
         ) : null}
