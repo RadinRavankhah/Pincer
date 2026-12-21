@@ -5,6 +5,7 @@ import { ZodError } from 'zod'
 import { defaultSettingsFile, resolveProjectsDir } from './config'
 import { ApiError } from './errors'
 import { registerHealthRoutes } from './routes/health'
+import { registerProjectRoutes } from './routes/projects'
 import { makeAuthHook } from './security'
 import type { Binaries } from './services/binaries'
 import { createProjectStore, type ProjectStore } from './services/projectStore'
@@ -90,6 +91,7 @@ export async function createApp(opts: CreateAppOptions): Promise<FastifyInstance
   })
 
   registerHealthRoutes(app, opts.probe ? { probe: opts.probe } : {})
+  registerProjectRoutes(app, ctx)
 
   const staticDir = opts.staticDir
   const hasStatic = Boolean(staticDir && existsSync(staticDir))
@@ -104,6 +106,5 @@ export async function createApp(opts: CreateAppOptions): Promise<FastifyInstance
     return reply.code(404).send({ error: 'not_found' })
   })
 
-  void ctx
   return app
 }
