@@ -16,6 +16,8 @@ import { assertSafeId } from '../paths'
 export interface ProjectSummary {
   id: string
   name: string
+  /** Folder name inside `projectsDir` (used for reveal + status path). */
+  folder: string
   updatedAt: string
   shotCount: number
   /** Timeline length in seconds (layout total). */
@@ -197,6 +199,7 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
       summaries.push({
         id: project.id,
         name: project.name,
+        folder: entry.name,
         updatedAt: project.updatedAt,
         shotCount: project.shots.length,
         duration: layout(project).total,

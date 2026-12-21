@@ -43,6 +43,7 @@ describe('projects routes', () => {
       shotCount: 0,
       duration: 0,
     })
+    expect(projects[1]?.folder).toMatch(/^beach-day-/)
 
     const read = await server.api('GET', `/api/projects/${project.id}`)
     expect(read.statusCode).toBe(200)

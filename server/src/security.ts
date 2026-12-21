@@ -18,20 +18,30 @@ function tokenMatches(provided: string | undefined, expected: string): boolean {
 }
 
 const SSE_EVENTS_PATH = /^\/api\/projects\/[^/]+\/exports\/[^/]+\/events$/
+const MEDIA_ASSET_PATH = /^\/api\/projects\/[^/]+\/assets\/[^/]+\/(file|proxy|sprite|waveform)$/
 
 /**
- * EventSource cannot send custom headers, so the one SSE route accepts `?token=` too
- * (see BUILD_PLAN §7.1). Every other /api route only trusts the header.
+ * Helper kept for docs/tests: the SSE events URL is the one stream-shaped route.
  */
 export function isSseEventsUrl(url: string): boolean {
   const path = url.split('?')[0] ?? ''
   return SSE_EVENTS_PATH.test(path)
 }
 
-function sseQueryToken(url: string): string | undefined {
+function queryToken(url: string): string | undefined {
   const queryStart = url.indexOf('?')
   if (queryStart === -1) return undefined
   return new URLSearchParams(url.slice(queryStart + 1)).get('token') ?? undefined
+}
+
+/**
+ * EventSource and <img>/<video> tags cannot send custom headers, so exactly two kinds of
+ * URLs may carry `?token=`: the export events stream and GET/HEAD asset media routes.
+ */
+export function allowsQueryToken(method: string, url: string): boolean {
+  const path = url.split('?')[0] ?? ''
+  if (SSE_EVENTS_PATH.test(path)) return true
+  return (method === 'GET' || method === 'HEAD') && MEDIA_ASSET_PATH.test(path)
 }
 
 /**
@@ -61,8 +71,8 @@ export function makeAuthHook(opts: SecurityOptions) {
     }
     const header = request.headers['x-roughcut-token']
     let provided = typeof header === 'string' ? header : undefined
-    if (provided === undefined && isSseEventsUrl(request.url)) {
-      provided = sseQueryToken(request.url)
+    if (provided === undefined && allowsQueryToken(request.method, request.url)) {
+      provided = queryToken(request.url)
     }
     if (!tokenMatches(provided, opts.token)) {
       reply.code(401).send({ error: 'unauthorized' })
