@@ -39,6 +39,8 @@ export interface MediaQueue {
   has(projectId: string, assetId: string, kind: MediaJobKind): boolean
   /** Removes queued jobs for the asset and aborts the running one; resolves once settled. */
   cancelAsset(projectId: string, assetId: string): Promise<void>
+  /** Cancels every queued job and aborts the running one (used when the server closes). */
+  shutdown(): Promise<void>
   whenIdle(): Promise<void>
   stats(): { queued: number; running: number }
 }
@@ -181,6 +183,16 @@ export function createMediaQueue(options: MediaQueueOptions = {}): MediaQueue {
     }
   }
 
+  async function shutdown(): Promise<void> {
+    for (const entry of pending.splice(0)) notify(entry, 'cancelled', 'cancelled')
+    const active = current
+    if (active) {
+      active.controller.abort()
+      await active.settled
+    }
+    await whenIdle()
+  }
+
   function whenIdle(): Promise<void> {
     if (!running && current === null && pending.length === 0) return Promise.resolve()
     return new Promise<void>((resolve) => {
@@ -192,6 +204,7 @@ export function createMediaQueue(options: MediaQueueOptions = {}): MediaQueue {
     enqueue,
     has,
     cancelAsset,
+    shutdown,
     whenIdle,
     stats: () => ({ queued: pending.length, running: current ? 1 : 0 }),
   }

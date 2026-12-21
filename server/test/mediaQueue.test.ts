@@ -181,6 +181,25 @@ describe('mediaQueue', () => {
     expect(events).toEqual(['a_1:start', 'a_1:cancelled', 'a_2:start', 'a_2:done'])
   })
 
+  it('shutdown cancels queued jobs and aborts the running one', async () => {
+    const events: string[] = []
+    const queue = createMediaQueue({
+      onJobEvent: (snapshot, event) => events.push(`${snapshot.assetId}:${event}`),
+    })
+    queue.enqueue(
+      job('a_running', 'proxy', (signal) => {
+        return new Promise<void>((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new AbortedError()))
+        })
+      }),
+    )
+    queue.enqueue(job('a_queued', 'sprite', async () => {}))
+    await waitFor(() => queue.stats().running === 1)
+    await queue.shutdown()
+    expect(events).toEqual(['a_running:start', 'a_queued:cancelled', 'a_running:cancelled'])
+    expect(queue.stats()).toEqual({ queued: 0, running: 0 })
+  })
+
   it('resolves whenIdle immediately when there is nothing to do', async () => {
     const queue = createMediaQueue()
     await expect(queue.whenIdle()).resolves.toBeUndefined()
