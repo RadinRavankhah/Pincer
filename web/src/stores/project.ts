@@ -1,10 +1,10 @@
 import {
   type Asset,
-  layout,
   MIN_SHOT_SOURCE,
   makeLook,
   newId,
   type Project,
+  removeShotFromProject,
   type Shot,
 } from '@roughcut/shared'
 import { create } from 'zustand'
@@ -13,6 +13,12 @@ import { mergeAssetJobs, userContentFingerprint } from '../lib/sync'
 export type SaveState = 'saved' | 'saving' | 'error'
 
 export type SnapshotOutcome = 'adopted' | 'rebased' | 'conflict' | 'changed' | 'noop'
+
+export interface HistoryEntry {
+  project: Project
+  label: string
+  at: number
+}
 
 interface ProjectStoreState {
   project: Project | null
@@ -25,9 +31,18 @@ interface ProjectStoreState {
   saveError: string | null
   /** Fingerprint of the last server doc we know about (for conflict detection). */
   baseFp: string
+  past: HistoryEntry[]
+  future: HistoryEntry[]
+  currentLabel: string
   load(project: Project, folder: string | null): void
   close(): void
-  edit(mutate: (draft: Project) => void): void
+  edit(mutate: (draft: Project) => void, label?: string): void
+  undo(): void
+  redo(): void
+  canUndo(): boolean
+  canRedo(): boolean
+  historyItems(): HistoryEntry[]
+  jumpToHistory(index: number): void
   rename(name: string): void
   addShot(asset: Asset): boolean
   removeShot(shotId: string): void
@@ -67,6 +82,9 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   savedAt: null,
   saveError: null,
   baseFp: '',
+  past: [],
+  future: [],
+  currentLabel: 'Opened project',
 
   load(project, folder) {
     set({
@@ -79,6 +97,9 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       savedAt: Date.now(),
       saveError: null,
       baseFp: userContentFingerprint(project),
+      past: [],
+      future: [],
+      currentLabel: 'Opened project',
     })
   },
 
@@ -93,15 +114,95 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       savedAt: null,
       saveError: null,
       baseFp: '',
+      past: [],
+      future: [],
+      currentLabel: 'Opened project',
     })
   },
 
-  edit(mutate) {
+  edit(mutate, label = 'Edited project') {
     const current = get().project
     if (!current) return
     const draft = structuredClone(current)
     mutate(draft)
-    set({ project: draft, dirty: true })
+    if (userContentFingerprint(draft) === userContentFingerprint(current)) return
+    const state = get()
+    const previous: HistoryEntry = { project: current, label: state.currentLabel, at: Date.now() }
+    set({
+      project: draft,
+      dirty: true,
+      past: [...state.past, previous].slice(-40),
+      future: [],
+      currentLabel: label,
+    })
+  },
+
+  undo() {
+    const state = get()
+    const previous = state.past[state.past.length - 1]
+    if (!state.project || !previous) return
+    const current: HistoryEntry = {
+      project: state.project,
+      label: state.currentLabel,
+      at: Date.now(),
+    }
+    set({
+      project: previous.project,
+      currentLabel: previous.label,
+      past: state.past.slice(0, -1),
+      future: [...state.future, current].slice(-40),
+      dirty: true,
+    })
+  },
+
+  redo() {
+    const state = get()
+    const next = state.future[state.future.length - 1]
+    if (!state.project || !next) return
+    const current: HistoryEntry = {
+      project: state.project,
+      label: state.currentLabel,
+      at: Date.now(),
+    }
+    set({
+      project: next.project,
+      currentLabel: next.label,
+      past: [...state.past, current].slice(-40),
+      future: state.future.slice(0, -1),
+      dirty: true,
+    })
+  },
+
+  canUndo() {
+    return get().past.length > 0
+  },
+
+  canRedo() {
+    return get().future.length > 0
+  },
+
+  historyItems() {
+    const state = get()
+    if (!state.project) return []
+    return [
+      ...state.past,
+      { project: state.project, label: state.currentLabel, at: Date.now() },
+      ...state.future.slice().reverse(),
+    ]
+  },
+
+  jumpToHistory(index) {
+    const state = get()
+    const items = state.historyItems()
+    const target = items[index]
+    if (!state.project || !target || index === state.past.length) return
+    set({
+      project: target.project,
+      currentLabel: target.label,
+      past: items.slice(0, index).slice(-40),
+      future: items.slice(index + 1).reverse(),
+      dirty: true,
+    })
   },
 
   rename(name) {
@@ -109,7 +210,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     if (!trimmed) return
     get().edit((draft) => {
       draft.name = trimmed.slice(0, 80)
-    })
+    }, 'Renamed project')
   },
 
   addShot(asset) {
@@ -117,51 +218,28 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     if (!shot) return false
     get().edit((draft) => {
       draft.shots.push(shot)
-    })
+    }, `Added ${asset.name}`)
     return true
   },
 
   removeShot(shotId) {
     get().edit((draft) => {
-      const index = draft.shots.findIndex((shot) => shot.id === shotId)
-      if (index === -1) return
-      draft.shots.splice(index, 1)
-      const first = draft.shots[0]
-      if (first) first.transition = null
-      const total = layout(draft).total
-      if (total <= 0) {
-        draft.text = null
-        if (draft.captions) draft.captions.cues = []
-        return
-      }
-      if (draft.text) {
-        if (draft.text.start >= total - 1e-6) {
-          draft.text = null
-        } else {
-          draft.text.end = Math.min(draft.text.end, total)
-          if (draft.text.end - draft.text.start < 0.05) draft.text = null
-        }
-      }
-      if (draft.captions) {
-        draft.captions.cues = draft.captions.cues
-          .map((cue) => ({ ...cue, end: Math.min(cue.end, total) }))
-          .filter((cue) => cue.start < total - 1e-6 && cue.end > cue.start + 1e-6)
-      }
-    })
+      removeShotFromProject(draft, shotId)
+    }, 'Removed shot')
   },
 
   setMusic(asset) {
     if (asset.kind !== 'audio') return false
     get().edit((draft) => {
       draft.music = { assetId: asset.id, volume: 0.6 }
-    })
+    }, 'Added music')
     return true
   },
 
   clearMusic() {
     get().edit((draft) => {
       draft.music = null
-    })
+    }, 'Removed music')
   },
 
   adoptServer(server) {
@@ -174,6 +252,9 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       saveError: null,
       baseFp: userContentFingerprint(server),
       savedAt: Date.now(),
+      past: [],
+      future: [],
+      currentLabel: 'Opened project',
     })
   },
 
