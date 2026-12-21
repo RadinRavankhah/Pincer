@@ -25,8 +25,8 @@
 
   --shadow: 0 16px 42px rgba(45, 37, 20, 0.17), 0 2px 6px rgba(45, 37, 20, 0.08);
 
-  --font: "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --font: "Onest Variable", "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 
   --r-sm: 7px;
   --r-md: 10px;

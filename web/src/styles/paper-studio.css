@@ -1,0 +1,366 @@
+/* Ported from prototype/themes/paper-studio.css — keep in sync with the locked Paper Studio prototype. */
+/* ════════════════════════════════════════════════════════════════
+   Roughcut — "Paper Studio" theme
+   ─────────────────────────────────────────────────────────────────
+   A light editorial desk: warm paper chrome, ink type, one cobalt
+   accent, and the footage sitting in a dark neutral matte.
+
+   Load AFTER styles.css (see index-paper-studio.html). No layout,
+   sizing or behaviour changes — tokens + light-surface corrections.
+   ════════════════════════════════════════════════════════════════ */
+
+:root {
+  color-scheme: light;
+
+  /* Paper & ink surfaces */
+  --board: #e9e6df;
+  --panel: #f7f5f0;
+  --raised: #fefdfb;
+  --raised-2: #edeae3;
+  --line: #dad5ca;
+  --line-strong: #b3ac9e;
+
+  /* Ink type (dark on paper) */
+  --paper: #1e1c19;
+  --paper-dim: #403c35;
+  --mute: #5c574e;
+
+  /* Accent — cobalt (replaces tape amber) */
+  --tape: #2b4bdb;
+  --tape-hi: #1f3ac2;
+  --tape-ink: #ffffff;
+  --tape-wash: rgba(43, 75, 219, 0.13);
+  --tape-wash-2: rgba(43, 75, 219, 0.07);
+  --wave-alpha: 1; /* waveform needs full body on paper */
+
+  /* Dark neutral matte so grades aren't biased */
+  --studio: #111214;
+
+  --danger: #c8372b;
+  --ok: #1e8e5a;
+
+  --shadow: 0 16px 42px rgba(45, 37, 20, 0.17), 0 2px 6px rgba(45, 37, 20, 0.08);
+}
+
+/* Paper grain stays on chrome */
+body::after {
+  opacity: 0.03;
+}
+
+/* ── Buttons & hovers that assumed a dark ground ───────────────── */
+.btn-danger {
+  border-color: rgba(200, 55, 43, 0.38);
+  color: #b22e24;
+}
+.btn-danger:hover {
+  background: rgba(200, 55, 43, 0.08);
+  border-color: rgba(200, 55, 43, 0.62);
+}
+.menu-item.danger {
+  color: #b22e24;
+}
+
+kbd {
+  background: rgba(30, 28, 25, 0.05);
+  border-color: var(--line);
+  color: var(--paper-dim);
+}
+
+/* Disabled controls still read as present, not vanished, on paper */
+.icon-btn:disabled,
+.tl-btn:disabled {
+  opacity: 1;
+  color: #a6a095;
+}
+
+/* Stage-corner controls: crisp dark chips, readable on the matte */
+.ratio-chip,
+.compare-btn {
+  background: rgba(40, 42, 48, 0.94);
+  border-color: rgba(255, 255, 255, 0.26);
+  color: #f5f4f1;
+}
+.ratio-chip:hover,
+.compare-btn:hover {
+  background: rgba(58, 61, 69, 0.96);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+.compare-btn {
+  color: #e6e3dc;
+}
+.compare-btn kbd {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #f1efea;
+}
+.compare-btn.on {
+  border-color: #93acff;
+  background: rgba(66, 86, 160, 0.94);
+  color: #ffffff;
+}
+.compare-btn.on kbd {
+  border-color: #93acff;
+  color: #dce5ff;
+}
+
+.project-btn:hover,
+.tb-btn:hover,
+.icon-btn:hover,
+.hood-btn:hover,
+.btn-quiet:hover,
+.tl-btn.quiet:hover {
+  background: var(--raised-2);
+}
+
+.menu-item:hover,
+.trans-item:hover,
+.history-item:hover {
+  background: rgba(30, 28, 25, 0.055);
+}
+
+/* ── Library ───────────────────────────────────────────────────── */
+.media-add {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(30, 28, 25, 0.2);
+  color: var(--paper);
+}
+.media-card.audio .media-thumb {
+  background: #e4e0d7;
+}
+
+/* ── Viewer: a dark monitor set into the paper desk ────────────── */
+.viewer {
+  background: var(--panel);
+  padding: 10px 10px 0;
+}
+.viewer-stage {
+  border-radius: 12px;
+  border: 1px solid #24252a;
+  box-shadow: 0 8px 22px rgba(45, 37, 20, 0.16);
+}
+
+/* ── Transport ─────────────────────────────────────────────────── */
+.play-btn {
+  background: var(--tape);
+  color: #ffffff;
+}
+.play-btn:hover {
+  background: var(--tape-hi);
+  color: #ffffff;
+}
+
+.seg {
+  background: #e2ded5;
+}
+.seg button.on {
+  background: #ffffff;
+  color: var(--paper);
+  box-shadow:
+    inset 0 0 0 1px rgba(30, 28, 25, 0.14),
+    0 1px 3px rgba(45, 37, 20, 0.18);
+}
+
+/* ── Empty state lives on the dark matte — keep it dark-on-dark ── */
+.frame-empty {
+  background: radial-gradient(ellipse at 50% 42%, #1b1d21 0%, var(--studio) 72%);
+}
+.empty-card {
+  background: rgba(30, 32, 37, 0.94);
+  border-color: rgba(255, 255, 255, 0.17);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+}
+.empty-card h1 {
+  color: #f3f1ec;
+}
+.empty-card p {
+  color: #b9b4a9;
+}
+.empty-kicker {
+  color: #93acff;
+}
+.empty-card .empty-fine {
+  color: #8e8a80 !important;
+}
+.empty-card .btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f3f1ec;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.empty-card .btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+/* Overlay tweaks on dark footage */
+.overlay-text:hover {
+  outline-color: rgba(147, 172, 255, 0.9);
+}
+.synthetic-note {
+  color: rgba(236, 233, 226, 0.68);
+}
+
+/* ── Timeline: a light recessed cutting mat ────────────────────── */
+.tl-scroll {
+  background: #e4e0d8;
+}
+.tl-head,
+.tl-row.ruler .tl-head {
+  background: #efece5;
+  border-right-color: var(--line);
+}
+.tl-row {
+  border-bottom-color: rgba(30, 28, 25, 0.07);
+}
+.tl-row.ruler {
+  border-bottom-color: rgba(30, 28, 25, 0.12);
+}
+
+.tick {
+  border-left-color: rgba(30, 28, 25, 0.2);
+}
+.tick.major {
+  border-left-color: rgba(30, 28, 25, 0.4);
+}
+
+.clip {
+  border-color: rgba(30, 28, 25, 0.28);
+  background-color: #2c2a26;
+}
+.clip:hover {
+  border-color: rgba(30, 28, 25, 0.55);
+}
+.clip.selected {
+  border-color: var(--tape);
+}
+
+.badge.tape {
+  background: var(--tape);
+  color: #ffffff;
+  border-color: var(--tape);
+}
+.look-dot {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.trim::before {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.9),
+    0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.playhead::before {
+  box-shadow: 0 0 12px rgba(43, 75, 219, 0.35);
+}
+
+.music {
+  background-color: #efece5;
+  background-size: 100% 80%;
+}
+.music-meta {
+  text-shadow: none;
+}
+.music .badge {
+  background: #ffffff;
+  border-color: #a39c8e;
+  color: var(--paper);
+}
+
+.lane-ghost {
+  font-weight: 500;
+}
+
+.txt-block {
+  background: rgba(43, 75, 219, 0.22);
+  border-color: rgba(43, 75, 219, 0.7);
+  border-left: 3px solid var(--tape);
+  font-weight: 600;
+  padding-left: 7px;
+}
+.txt-block:hover {
+  border-color: rgba(43, 75, 219, 0.9);
+}
+.txt-block.selected {
+  background: rgba(43, 75, 219, 0.28);
+}
+
+.cap-block:hover {
+  border-color: #9a9488;
+}
+.cap-block.on {
+  border-color: rgba(43, 75, 219, 0.7);
+}
+
+/* ── Inspector bits ────────────────────────────────────────────── */
+.cap-prev {
+  background: #1e2025;
+}
+.swatch {
+  border-color: rgba(30, 28, 25, 0.22);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  background: #ffffff;
+  border: 0;
+  box-shadow:
+    0 0 0 1.5px var(--tape),
+    0 1px 4px rgba(45, 37, 20, 0.28);
+}
+input[type="range"]:hover::-webkit-slider-thumb {
+  background: var(--tape);
+  box-shadow: 0 1px 4px rgba(45, 37, 20, 0.3);
+}
+input[type="range"]::-moz-range-thumb {
+  background: #ffffff;
+  border: 1.5px solid var(--tape);
+  box-shadow: 0 1px 4px rgba(45, 37, 20, 0.28);
+}
+input[type="range"]:hover::-moz-range-thumb {
+  background: var(--tape);
+}
+
+/* ── Export sheet ──────────────────────────────────────────────── */
+.export-sheet {
+  box-shadow: -24px 0 60px rgba(45, 37, 20, 0.2);
+}
+.ex-card {
+  background: #ffffff;
+  border-color: #cec8bc;
+}
+.ex-card:hover {
+  border-color: #a29b8e;
+}
+.ex-card-sub {
+  color: var(--mute);
+}
+.radio {
+  border-color: #999285;
+}
+.ex-row {
+  border-bottom-color: rgba(30, 28, 25, 0.1);
+}
+.ex-summary,
+.fast-row,
+.stat {
+  border-color: #cec8bc;
+}
+.fast-row.eligible {
+  border-color: rgba(43, 75, 219, 0.45);
+}
+.progress-track {
+  background: #ddd8ce;
+}
+
+/* ── Under the hood ────────────────────────────────────────────── */
+.hood-title .tag {
+  border-color: rgba(43, 75, 219, 0.45);
+}
+.hood pre {
+  color: #262421;
+}
+
+/* ── Modal ─────────────────────────────────────────────────────── */
+.modal-scrim {
+  background: rgba(24, 19, 12, 0.46);
+}
+.key-row {
+  border-bottom-color: rgba(30, 28, 25, 0.08);
+}

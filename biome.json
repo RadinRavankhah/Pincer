@@ -39,6 +39,22 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "web/src/styles/shell.css",
+        "web/src/styles/paper-studio.css"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noImportantStyles": "off"
+          },
+          "style": {
+            "noDescendingSpecificity": "off"
+          }
+        }
+      }
     }
   ]
 }
