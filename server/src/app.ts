@@ -1,14 +1,18 @@
 import { existsSync } from 'node:fs'
+import multipart from '@fastify/multipart'
 import fastifyStatic from '@fastify/static'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { ZodError } from 'zod'
 import { defaultSettingsFile, resolveProjectsDir } from './config'
 import { ApiError } from './errors'
+import { registerAssetRoutes } from './routes/assets'
 import { registerHealthRoutes } from './routes/health'
 import { registerProjectRoutes } from './routes/projects'
 import { registerSystemRoutes } from './routes/system'
 import { makeAuthHook } from './security'
+import { type AssetService, createAssetService } from './services/assetService'
 import type { Binaries } from './services/binaries'
+import { createMediaQueue, type MediaQueue } from './services/mediaQueue'
 import { createProjectStore, type ProjectStore } from './services/projectStore'
 import { platformCanReveal, revealInFileManager } from './services/reveal'
 import { openSettingsStore, type SettingsStore } from './services/settingsStore'
@@ -31,6 +35,8 @@ export interface CreateAppOptions {
   reveal?: (target: string) => void
   /** Test seam: overrides the platform reveal check. */
   canReveal?: boolean
+  /** Largest accepted upload in bytes (default 20 GB). */
+  maxUploadBytes?: number
 }
 
 export interface AppContext {
@@ -39,6 +45,9 @@ export interface AppContext {
   projectsDir: string
   canReveal: boolean
   reveal: (target: string) => void
+  queue: MediaQueue
+  assets: AssetService
+  maxUploadBytes: number
 }
 
 function isApiUrl(url: string): boolean {
@@ -56,13 +65,32 @@ export async function createApp(opts: CreateAppOptions): Promise<FastifyInstance
     projectsDir,
     ...(opts.now ? { now: opts.now } : {}),
   })
+  const maxUploadBytes = opts.maxUploadBytes ?? 20 * 1024 * 1024 * 1024
+  let assetServiceRef: AssetService | null = null
+  const queue = createMediaQueue({
+    onJobEvent: (snapshot, event) => {
+      void assetServiceRef?.handleJobEvent(snapshot, event)
+    },
+  })
+  const assets = createAssetService({ store, queue })
+  assetServiceRef = assets
   const ctx: AppContext = {
     store,
     settings,
     projectsDir,
     canReveal: opts.canReveal ?? platformCanReveal(),
     reveal: opts.reveal ?? revealInFileManager,
+    queue,
+    assets,
+    maxUploadBytes,
   }
+  await app.register(multipart, {
+    limits: { fileSize: maxUploadBytes, files: 1 },
+    throwFileSizeLimit: false,
+  })
+  app.addHook('onClose', async () => {
+    await queue.shutdown()
+  })
 
   const authHook = makeAuthHook({
     token: opts.token,
@@ -107,6 +135,7 @@ export async function createApp(opts: CreateAppOptions): Promise<FastifyInstance
   registerHealthRoutes(app, opts.probe ? { probe: opts.probe } : {})
   registerProjectRoutes(app, ctx)
   registerSystemRoutes(app, ctx)
+  registerAssetRoutes(app, ctx)
 
   const staticDir = opts.staticDir
   const hasStatic = Boolean(staticDir && existsSync(staticDir))
