@@ -1,10 +1,10 @@
 # Roughcut — Build Plan & Scaffold Spec
 
-> **Status:** 🟢 BUILDING — **M0–M3 done** (scaffold, shared core, server foundation, assets/media services). Next: **M4** (web shell & project lifecycle).
+> **Status:** 🟢 BUILDING — **M0–M4 done** (scaffold, shared core, server foundation, assets/media services, web shell & project lifecycle). Next: **M5** (timeline editing + history).
 > **Last updated:** 2026-12-21
 > **Decided stack:** React + TypeScript + Vite (web) · Node + TypeScript + Fastify (local server) · pnpm workspace
 > **Design source of truth:** [`DESIGN.md`](../DESIGN.md) — **Paper Studio** tokens (light paper chrome + ink + cobalt + dark neutral monitor) + the clickable prototype (now `prototype/index.html` = `styles.css` + `themes/paper-studio.css`, plus `scenes.js` / `app.js`; variant entries archived in `prototype/` as `index-warm.html`, `index-blue-hour.html`, `index-pine.html`)
-> **Next action:** say **"continue"** → I build M4 (web shell from tokens, project picker, library with real sprites/waveforms, autosave).
+> **Next action:** say **"continue"** → I build M5 (trim/reorder/split/transitions on the timeline, undo/redo + history popover, hotkeys part 1).
 
 ---
 
@@ -20,7 +20,8 @@
 | **M1** shared core (schema, layout, looks, transitions, builder, fast path) + tests + smoke | ✅ done — 128 tests green; smoke passes clean-fast / muted-silence / full-mp3 (full-mp4 + full-gif need a font file — see open follow-ups) |
 | **M2** server foundation (settings, project store, projects/system routes, global API guard) | ✅ done — 57 server tests at the end of M2 |
 | **M3** assets & media services (multipart import, ffprobe, proxy/sprite/waveform, serial queue, Range, cancel) | ✅ done — asset route tests with real ffmpeg + real-HTTP prod smoke |
-| **M4–M9** web shell, timeline, preview, inspector, export, hardening | ⬜ next (M4) |
+| **M4** web shell & project lifecycle (picker, shell, real sprites/waveforms, timeline from `layout()`, autosave + 409 reload) | ✅ done — browser-verified flows; 226 shared+server tests still green |
+| **M5–M9** timeline editing, preview, inspector, export, hardening | ⬜ next (M5) |
 | Open follow-ups from M3 | ⬜ bundle `ffmpeg`/`ffprobe` binaries + Onest TTF (exports need `font.ttf` in the job dir); today binaries come from PATH (`FFMPEG_PATH`/`FFPROBE_PATH` override). `pnpm smoke:ffmpeg` passes clean-fast/muted-silence/full-mp3; full-mp4/full-gif fail on Windows until the smoke job dir includes a font file |
 | v1.1 backlog | ⬜ parked (section 11) |
 
@@ -293,7 +294,7 @@ Errors are always JSON: `{ error: "<code>", message?: string }`, plus `issues` o
 | GET | `/health` | `{ ok, version, ffmpeg: { available, version }, ffprobe: { available } }` | Used by boot + diagnostics |
 | GET | `/system` | `{ projectsDir, platform, canReveal, config }` | Effective projects dir + settings snapshot |
 | PUT | `/system/settings` | `{ lastOpenedProjectId?, previewQuality? }` → `{ config }` | Atomic write to app-data `config.json`; `projectsDir` there is boot-only |
-| GET | `/projects` | `{ projects: [{ id, name, updatedAt, shotCount, duration }] }` | Directory scan, newest first |
+| GET | `/projects` | `{ projects: [{ id, name, folder, updatedAt, shotCount, duration }] }` | Directory scan, newest first; `folder` enables reveal + status path |
 | POST | `/projects` | `{ name? }` → creates folder + `project.json` → Project | |
 | GET | `/projects/:id` | Full project doc | |
 | PUT | `/projects/:id` | `{ rev, project }` → `{ rev, updatedAt }` | 409 on rev mismatch |
@@ -332,6 +333,7 @@ Errors are always JSON: `{ error: "<code>", message?: string }`, plus `issues` o
 - Bind **127.0.0.1 only**.
 - **Per-launch token** (crypto random, kept in memory). In prod the browser is opened at `http://127.0.0.1:<port>/?token=…`; the SPA keeps it in memory and sends `X-Roughcut-Token`. In dev the token is written to `.roughcut-dev-token` and Vite injects it. Every `/api` route rejects missing/wrong tokens with `401`.
 - Check `Host` and, when present, `Origin` against the local origin (blocks DNS-rebinding and cross-site calls).
+- **Query token exceptions (M4):** `<img>`/`<video>` tags and `EventSource` cannot send headers, so `?token=` is also accepted on exactly two URL shapes: the export events stream and `GET`/`HEAD` of `/api/projects/:id/assets/:assetId/(file|proxy|sprite|waveform)`. Every write and every other route trusts only `x-roughcut-token`.
 - **Path confinement:** every file path from a request is resolved and must stay inside the project's own folder (or `projectsDir` for `/system/reveal`). No raw path joins from user strings.
 - Uploads: streamed to a temp file, size-capped (config, default 20 GB), never loaded into memory. `spawn` always uses arg arrays — never `shell: true`.
 - Media files are served with correct `Content-Type` and `Accept-Ranges`; no directory listing.
@@ -397,6 +399,16 @@ Errors are always JSON: `{ error: "<code>", message?: string }`, plus `issues` o
 - Progress: `role="progressbar"` + `aria-valuenow`; toast region `aria-live="polite"`; caption overlay `aria-live="off"`.
 - 2px cobalt focus ring, target sizes ≥ 30 px (38 px in sheets), disabled controls keep presence (`#A6A095`, full opacity), contrast values from DESIGN.md §7.
 
+### 7.6 M4 as built (what exists in `web/` now)
+
+- **Entry:** `main.tsx` imports self-hosted fonts (`@fontsource-variable/onest`, `@fontsource-variable/geist-mono`, families `'Onest Variable'` / `'Geist Mono Variable'`, added to the token stacks) and, in order, `styles/shell.css` (copy of the locked prototype `styles.css`), `styles/tokens.css` (Paper Studio tokens), `styles/paper-studio.css` (copy of the theme overrides), `styles/base.css`, `styles/app.css` (M4 additions). `web/index.html` no longer calls Google Fonts.
+- **Libraries:** `zustand` (stores), no router (single-page state machine: boot → picker or editor).
+- **`lib/`:** `api.ts` (typed client + `ApiError` carrying `{code, details}`; `saveProject` surfaces the 409 `project`; `mediaUrl()` appends `?token=` for `<img>`/`<svg>` media), `format.ts` (bytes/min:sec/dates/pretty paths/`joinDisplayPath`), `sync.ts` (`userContentFingerprint` ignoring rev/job fields, `mergeAssetJobs`, `hasPendingMedia`), `autosave.ts` (500 ms debounce; 409 → rebase if only job fields changed, adopt + toast on a real conflict), `projectActions.ts` (open/create/close/delete/reveal/import/removeAsset/refresh), `bootstrap.ts` (idempotent boot: system → projects → reopen `lastOpenedProjectId`).
+- **`stores/`:** `project.ts` (doc, rev, folder, dirty, saveState, baseFp; `rename`, `addShot`, `removeShot` clamping text/captions, `setMusic`, `adoptServer`, `applySnapshot`), `editor.ts` (selection `shot|asset|music|text|caption|null`, inspector tab, zoom, upload state), `system.ts` (system info, config, project list), `ui.ts` (toasts).
+- **Components:** `App` (boot/error/picker/editor + toasts + <900 px gate), `ProjectPicker` (new-project form, project cards with meta + inline delete confirm, show folder), `Editor` (autosave scheduling, 900 ms media polling while jobs pending, selection pruning, Escape deselect, beforeunload flush), `TopBar` + `ProjectMenu` (rename/save name, All projects, Show in folder, Delete with inline confirm; History/undo/redo/Export disabled with M5/M8 titles), `Library` + `MediaCard` + `Waveform` (import button + hidden input, drag/drop, uploads sequential, 2-col cards with real filmstrip sprite hover-scrub, audio waveform SVG from `/waveform` with retry-while-202, image thumbnail; “+” adds shot or music bed), `Viewer` (frame sized by ResizeObserver from canvas ratio, poster from the selected/first shot’s sprite with text/caption overlays at t=0, empty-state drop card, drag/drop import, ratio chip + compare disabled), `Transport` (disabled playback, real timecode total from `layout()`, Draft/Full segmented control persisted through `PUT /api/system/settings`), `Timeline` (`layout()` geometry, zoom 1–3 + Fit, ruler ticks, V1 shots with tiled sprite filmstrip + compact/label rules, A1 music block with live waveform, T1 text block, C1 captions row, static playhead at 0; `--tl-h` 232/272), `Inspector` (Project panel with editable name + canvas/on-disk readouts and reveal; shot tabs Trim/Speed/Look/Sound readouts + working Remove shot; asset panel with poster/waveform, sizes, job-state chips, add-to-cut, working Remove clip; music/text/caption summaries), `StatusBar` (Save pill Saved/Saving…/Couldn’t save + path, shot info, disabled Under the hood), `Toasts`, `Gate`, `icons`.
+- **M4 behaviours worth keeping:** document edits create new objects → the `[dirty, project]` effect restarts the 500 ms timer; while assets are `pending`/`building` the doc is polled every 900 ms and job fields are merged without touching local edits (fingerprint compare against `baseFp`); import flushes pending saves first, uploads sequentially, then force-refreshes the doc; `beforeunload` flushes; closing/switching/deleting a project is blocked if the flush leaves unsaved changes.
+- **Not wired yet (by milestone):** real playback/transport (M6), trimming/splitting/reordering/transitions/undo-redo (M5), ratio switch/look/sound/text/caption editing + SRT/VTT (M7), export sheet + Under the hood + cost chip (M8). Disabled buttons carry honest `title` text.
+
 ---
 
 ## 8. Milestones
@@ -409,14 +421,14 @@ Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, an
 | **M1** ✅ | Shared core | M | Zod schemas, `layout()`, look/transition/preset tables, `buildExportCommand()`, fast path, time helpers; tests incl. snapshots + edge cases | **✅ done** — 5 snapshots + explicit cases pass (128 Vitest tests total); `pnpm smoke:ffmpeg` passes on system ffmpeg 9.0.2; server + web both import `@roughcut/shared` |
 | **M2** ✅ | Server foundation | M | config/paths, security (token, origin, confinement), project store (atomic, rev, 409), projects CRUD, health/system, settings file, static serving | **✅ done** — route tests with temp dirs cover create/list/get/put(rev conflict)/delete, system settings, confined reveal; global `/api` guard + SSE-query token rule; 57 server tests green |
 | **M3** ✅ | Assets & media services | M | multipart streaming import, ffprobe, asset CRUD, proxy/sprite/waveform builders, serial job queue, range serving, cancel; ffmpeg-generated test fixtures | **✅ done** — import of a generated 1080p clip reaches `ready` for proxy + sprite (audio reaches `ready` for waveform); Range/416 verified; mid-build delete cancels jobs and leaves no partial files; real-HTTP prod smoke green. Open: bundle ffmpeg/ffprobe + Onest font (see §0) |
-| **M4** | Web shell & project lifecycle | M | App shell from tokens (TopBar/Library/Viewer/Timeline/Inspector/StatusBar), project picker + first-run, create/open/rename, library with real sprites + waveform, timeline renders from `layout()`, autosave + save pill, selection + inspector skeleton | Reload restores last project; editing a field autosaves within 0.5 s; two tabs editing → 409 path shows reload toast |
+| **M4** ✅ | Web shell & project lifecycle | M | App shell from tokens (TopBar/Library/Viewer/Timeline/Inspector/StatusBar), project picker + first-run, create/open/rename, library with real sprites + waveform, timeline renders from `layout()`, autosave + save pill, selection + inspector skeleton | **✅ done** — reload restores the last project; a name edit autosaves ~0.56 s after the last keystroke (500 ms debounce); a stale-rev save shows “This project changed on disk — reloaded” and adopts the server doc; picker create/open/delete, import (real sprites + waveform), add-to-cut (shot/music), asset remove incl. `asset_in_use`, shot remove, Draft/Full setting persistence all verified in the browser on the prod build. Extras beyond the shell: library “+” adds a shot / music bed, inspector remove-shot & remove-clip, timeline hover-scrub filmstrip, zoom/fit |
 | **M5** | Timeline editing + history | L | Trim handles, reorder drag, split, ripple delete, speed, zoom/fit, ruler, playhead scrub, music/text/caption blocks, transition chips + picker; undo/redo + history popover; hotkeys part 1 | A 10-edit session undoes/redoes to identical docs; drag math matches `layout()`; no editing action bypasses history |
 | **M6** | Preview player | L | `PlayerController`: pooled video playback, proxy use, cut swaps, transitions (2-pool), look CSS + vignette, text/caption overlays, music + approximated ducking, hold-to-compare, draft/full, transport, frame-step, cut-jump | Playback of a 3-shot cut runs cut-to-cut at correct times; scrubbing matches timecode; speed 2× plays source at 2× |
 | **M7** | Inspector wired + captions import | M | Trim/Speed/Look/Sound/Text/Captions/Project panels; text drag on frame; SRT/VTT import → cues; caption style tiles; ratio switch | Every control in the prototype has a real effect on the doc + preview; SRT with 5 cues imports cleanly |
 | **M8** | Export & under the hood | M | Export sheet states; estimates (calibrated); fast path + hint; job start via API; SSE progress/cancel/log; done state with real file + reveal; command popover from shared builder | Real export of a 3-shot fixture produces a playable MP4 (ffprobe verified); cancel kills ffmpeg and deletes partial; fast path copies in < 1 s on the fixture |
 | **M9** | Hardening & polish | M | Playwright smoke (import → trim → look → text → export → ffprobe assert); empty/error states; a11y pass; performance pass; README run docs; final DESIGN.md sync | `pnpm e2e` green on Windows; 100-shot project drags ≥ 50 fps; no console errors on the happy path |
 
-**Ordering note:** M0–M3 (the backend) are done; M4–M7 are UI-shaped; M8 closes the loop. Next up is M4.
+**Ordering note:** M0–M4 are done (backend + the editor shell); M5–M7 are the editing/preview UI; M8 closes the loop. Next up is M5.
 
 ---
 
@@ -426,7 +438,7 @@ Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, an
 - **Server integration (Vitest + real ffmpeg):** routes against a temp `projectsDir`; fixtures generated on the fly with `ffmpeg -f lavfi -i testsrc2=… -f lavfi -i sine=…` (no binary media committed); proxy/sprite/waveform/export jobs; 409 rev conflict; 401/403 security cases; cancel.
 - **E2E (Playwright, Chromium):** one smoke path — create project → import fixture → trim → look → add text → export 1080p → assert the file with ffprobe (duration within 0.15 s, video + audio streams present) → reopen project and confirm it persisted. Plus a fast-path export and a cancel case.
 - **Performance budgets:** editor interactive < 1.5 s after load; project load < 300 ms; playhead tick causes zero React commits; 100 clips + drag ≥ 50 fps; no autosave write more than twice a second.
-- **Gates:** `pnpm check` (Biome + `tsc -b`) and `pnpm test` must pass at every milestone; `pnpm e2e` at M9. Current suite: **224 tests / 23 files** (shared core + server stores, routes, ffmpeg runner, real-ffmpeg builders & asset routes).
+- **Gates:** `pnpm check` (Biome + `tsc -b`) and `pnpm test` must pass at every milestone; `pnpm e2e` at M9. Current suite: **226 tests / 23 files** (shared core + server stores, routes, ffmpeg runner, real-ffmpeg builders & asset routes). Web is typechecked + Biome-checked; its flows were verified in a real browser at M4 (Playwright lands in M9).
 
 ---
 

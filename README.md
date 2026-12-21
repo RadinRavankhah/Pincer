@@ -3,7 +3,7 @@
 A local, beginner-friendly video cutter built on ffmpeg — no accounts, no cloud, no timeline anxiety.
 **Design locked: Paper Studio** — warm paper chrome, ink type, one cobalt accent, and the footage sitting in a dark neutral monitor.
 
-This repo is in the build phase: **M0–M3 are done** — scaffold, shared core, server foundation, and assets/media services (upload → probe → proxy/sprite/waveform → range serving). The real editor UI arrives in M4.
+This repo is in the build phase: **M0–M4 are done** — scaffold, shared core, server foundation, assets/media services, and the web editor shell (project picker, library with real thumbnails/waveforms, timeline from `layout()`, autosave + conflict reload). Timeline editing, playback, wired inspector and export are M5–M8.
 
 ## Quickstart
 
@@ -20,7 +20,7 @@ pnpm dev        # Fastify API on :5178 + Vite on http://localhost:5173
 | `pnpm build` | typecheck, then build the web app into `web/dist` |
 | `pnpm start` | production mode: serve `web/dist` + API, open the browser with `?token=` |
 | `pnpm check` | Biome + TypeScript across `shared`, `server`, `web`, `scripts` |
-| `pnpm test` | Vitest: 224 tests — shared core (schema, layout, looks, command builder + snapshots) and server (stores, routes, security, ffmpeg runner, real-ffmpeg builders + asset pipeline with generated fixtures) |
+| `pnpm test` | Vitest: 226 tests — shared core (schema, layout, looks, command builder + snapshots) and server (stores, routes, security, ffmpeg runner, real-ffmpeg builders + asset pipeline with generated fixtures) |
 | `pnpm smoke:ffmpeg` | runs the builder's exact args through real system ffmpeg on generated clips (5 cases; full-mp4/full-gif need a font file in the job dir — open item) |
 | `pnpm e2e` | placeholder until M9 |
 
@@ -31,7 +31,8 @@ shared/     @roughcut/shared — Zod Project schema, layout() timing, look/trans
             frame sizes, ffmpeg command builder + fast path, reasons, caption ASS, naming/time helpers
 server/     @roughcut/server — Fastify 5 local API: health, system/settings/reveal, projects CRUD with rev checks,
             multipart asset import, ffprobe, serial media queue, proxy/sprite/waveform builders, Range streaming
-web/        @roughcut/web — React 19 + Vite 7 placeholder shell on Paper Studio tokens (editor in M4)
+web/        @roughcut/web — React 19 + Vite 7 + Zustand; Paper Studio shell ported from the prototype, self-hosted Onest/Geist Mono,
+            project picker, library (sprites/waveform), viewer poster, timeline from shared layout(), inspector, 500 ms autosave
 prototype/  locked clickable design prototype (open prototype/index.html) + archived theme variants
 docs/       BUILD_PLAN.md (contract + milestones), hero screenshots
 scripts/    dev launcher, real-ffmpeg smoke test, e2e placeholder
@@ -43,7 +44,7 @@ The design system is in [DESIGN.md](DESIGN.md). The design reference itself is [
 
 ## Ground rules already enforced
 
-- **127.0.0.1 only.** Every `/api/*` request needs the per-launch token (`x-roughcut-token`); foreign `Origin` and `Host` headers get a 403.
+- **127.0.0.1 only.** Every `/api/*` request needs the per-launch token (`x-roughcut-token`); foreign `Origin` and `Host` headers get a 403. The only places `?token=` is also accepted are the export events stream (M8) and `GET`/`HEAD` asset media URLs (`file|proxy|sprite|waveform`) because image/video tags cannot set headers.
 - **Dev token:** stable across restarts, stored in `.roughcut-dev-token` (gitignored); the Vite proxy injects it. **Prod token:** random per launch; `pnpm start` opens `http://127.0.0.1:<port>/?token=…`.
 - **Timing truth:** `layout()` is the only place shot timing and transition overlaps live (`total = Σdur − Σoverlaps`).
 - **Command truth:** `buildExportCommand()` returns `{ presetId, outputName, fast, args, filterGraph, extraFiles }`. The job dir must receive `extraFiles` before spawn — and `font.ttf` (bundled Onest SemiBold in M3) whenever `project.text` is set (drawtext uses `fontfile=font.ttf` + `textfile=title.txt` + `expansion=none`, no inline escaping, no fontconfig).
@@ -55,7 +56,8 @@ The design system is in [DESIGN.md](DESIGN.md). The design reference itself is [
 - ✅ **M1** shared core — schema + invariants, layout, looks (`lookCssFilter` parity), transitions, frames, exports, reasons, fast path, full builder, caption ASS; 128 Vitest tests incl. 5 snapshots
 - ✅ **M2** server foundation — settings store (atomic app-data config), project store (folders as projects, atomic writes, server-side `rev`, 409 with current doc), `/api/projects` CRUD, `/api/system` + settings + confined reveal, global token/Origin/Host guard, JSON error codes, static serving in prod
 - ✅ **M3** assets & media services — multipart streaming import (20 GB cap, unique names, temp cleanup), ffprobe classification (video/audio/image), serial media job queue (dedupe, cancel, shutdown), proxy builder (1280 box H.264/AAC), 10-frame filmstrip sprite, 400-bin waveform, lazy re-queue with `202 { state: "building" }`, Range/206/416 streaming, asset delete guarded by `asset_in_use`; verified by real-ffmpeg route tests and a real-HTTP prod smoke (upload 1080p → proxy+sprite ready, waveform peaks, Range checks)
-- ⬜ **M4** web shell & lifecycle · **M5** timeline + history · **M6** preview player · **M7** inspector + captions import · **M8** export + under the hood · **M9** hardening
+- ✅ **M4** web shell & project lifecycle — project picker (new/open/delete, first-run), Paper Studio shell (TopBar, Library with real sprite hover-scrub + audio waveforms + drag/drop import, viewer poster frame, transport with Draft/Full persisted setting, timeline rendered from `layout()` with zoom/fit, contextual inspector skeleton, status bar save pill), 500 ms autosave with stale-rev conflict reload toast, add clip/music to cut, remove shot/clip, media URLs via `?token=` for `<img>` tags; 226 tests green, browser-verified on the prod build
+- ⬜ **M5** timeline editing + history · **M6** preview player · **M7** inspector + captions import · **M8** export + under the hood · **M9** hardening
 
 **Open items carried forward:** bundle `ffmpeg`/`ffprobe` binaries + Onest TTF (exports need `font.ttf`); `pnpm smoke:ffmpeg` full-mp4/full-gif fail on Windows until the job dir has a font file (pass/fail cases listed in BUILD_PLAN §0).
 
