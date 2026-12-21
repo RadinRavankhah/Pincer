@@ -1,8 +1,53 @@
+import type { Asset, Project } from '@roughcut/shared'
+
 export interface HealthResponse {
   ok: true
   version: string
   ffmpeg: { available: boolean; version: string | null }
   ffprobe: { available: boolean; version: string | null }
+}
+
+export interface SystemConfig {
+  lastOpenedProjectId: string | null
+  previewQuality: 'draft' | 'full'
+  projectsDir: string | null
+}
+
+export interface SystemResponse {
+  projectsDir: string
+  platform: string
+  canReveal: boolean
+  config: SystemConfig
+}
+
+export interface ProjectSummary {
+  id: string
+  name: string
+  folder: string
+  updatedAt: string
+  shotCount: number
+  duration: number
+}
+
+export type AssetMediaKind = 'file' | 'proxy' | 'sprite' | 'waveform'
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string
+  readonly details: Record<string, unknown>
+
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details: Record<string, unknown> = {},
+  ) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+    this.details = details
+  }
 }
 
 const TOKEN_KEY = 'roughcut.token'
@@ -24,15 +69,116 @@ export function readToken(): string {
   }
 }
 
+async function errorFromResponse(response: Response): Promise<ApiError> {
+  let payload: Record<string, unknown> = {}
+  try {
+    const body: unknown = await response.json()
+    if (body && typeof body === 'object' && !Array.isArray(body)) {
+      payload = body as Record<string, unknown>
+    }
+  } catch {
+    payload = {}
+  }
+  const code = typeof payload.error === 'string' ? payload.error : 'request_failed'
+  const message =
+    typeof payload.message === 'string'
+      ? payload.message
+      : `The server answered ${response.status}.`
+  return new ApiError(response.status, code, message, payload)
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   const token = readToken()
   if (token) headers.set('x-roughcut-token', token)
   const response = await fetch(path, { ...init, headers })
-  if (!response.ok) throw new Error(`API ${response.status}`)
-  return (await response.json()) as T
+  if (!response.ok) throw await errorFromResponse(response)
+  const text = await response.text()
+  if (!text) return null as T
+  return JSON.parse(text) as T
+}
+
+function jsonBody(method: string, body: unknown): RequestInit {
+  return { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
 }
 
 export function getHealth(): Promise<HealthResponse> {
-  return apiFetch<HealthResponse>('/api/health')
+  return apiFetch('/api/health')
+}
+
+export function getSystem(): Promise<SystemResponse> {
+  return apiFetch('/api/system')
+}
+
+export function updateSettings(patch: {
+  lastOpenedProjectId?: string | null
+  previewQuality?: 'draft' | 'full'
+}): Promise<{ config: SystemConfig }> {
+  return apiFetch('/api/system/settings', jsonBody('PUT', patch))
+}
+
+export async function listProjects(): Promise<ProjectSummary[]> {
+  const result = await apiFetch<{ projects: ProjectSummary[] }>('/api/projects')
+  return result.projects
+}
+
+export function createProject(name?: string): Promise<Project> {
+  return apiFetch('/api/projects', jsonBody('POST', name ? { name } : {}))
+}
+
+export function getProject(id: string): Promise<Project> {
+  return apiFetch(`/api/projects/${encodeURIComponent(id)}`)
+}
+
+export function saveProject(
+  id: string,
+  rev: number,
+  project: Project,
+): Promise<{ rev: number; updatedAt: string }> {
+  return apiFetch(`/api/projects/${encodeURIComponent(id)}`, jsonBody('PUT', { rev, project }))
+}
+
+export async function deleteProject(id: string): Promise<void> {
+  await apiFetch(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export async function revealPath(path: string): Promise<void> {
+  await apiFetch('/api/system/reveal', jsonBody('POST', { path }))
+}
+
+export async function uploadAsset(
+  projectId: string,
+  file: File,
+): Promise<{ asset: Asset; rev: number }> {
+  const form = new FormData()
+  form.append('file', file, file.name)
+  return apiFetch(`/api/projects/${encodeURIComponent(projectId)}/assets`, {
+    method: 'POST',
+    body: form,
+  })
+}
+
+export async function deleteAsset(projectId: string, assetId: string): Promise<{ rev: number }> {
+  return apiFetch(
+    `/api/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}`,
+    { method: 'DELETE' },
+  )
+}
+
+/** Returns null while the waveform is still building (202); throws on real errors. */
+export async function getWaveformPeaks(
+  projectId: string,
+  assetId: string,
+): Promise<number[] | null> {
+  const result = await apiFetch<{ peaks?: unknown }>(
+    `/api/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}/waveform`,
+  )
+  return Array.isArray(result?.peaks) ? (result.peaks as number[]) : null
+}
+
+/** Media URLs are loaded by <img>/<video> tags, which cannot send the token header. */
+export function mediaUrl(projectId: string, assetId: string, kind: AssetMediaKind): string {
+  const token = readToken()
+  const base = `/api/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}/${kind}`
+  return token ? `${base}?token=${encodeURIComponent(token)}` : base
 }
