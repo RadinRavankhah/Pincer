@@ -246,3 +246,14 @@ describe('project store — server-side mutation', () => {
     expect(paths.cacheDir).toBe(join(paths.dir, '.cache'))
   })
 })
+
+describe('project store — no-op mutation', () => {
+  it('skips the write and the rev bump when the mutator returns false', async () => {
+    const store = createProjectStore({ projectsDir: tempDir(), now: fixedClock() })
+    const created = await store.create({ name: 'Cut' })
+    const result = await store.mutate(created.id, () => false)
+    expect(result.rev).toBe(0)
+    expect(result.project.name).toBe('Cut')
+    expect((await store.get(created.id)).rev).toBe(0)
+  })
+})

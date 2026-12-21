@@ -60,7 +60,7 @@ export interface ProjectStore {
   save(id: string, input: SaveProjectInput): Promise<SaveResult>
   remove(id: string): Promise<void>
   /** Read-modify-write with the server's own lock; bumps rev, validates, persists. */
-  mutate(id: string, fn: (project: Project) => void | Promise<void>): Promise<MutateResult>
+  mutate(id: string, fn: (project: Project) => unknown | Promise<unknown>): Promise<MutateResult>
   paths(id: string): Promise<ProjectPaths>
 }
 
@@ -255,14 +255,17 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
 
   async function mutate(
     id: string,
-    fn: (project: Project) => void | Promise<void>,
+    fn: (project: Project) => unknown | Promise<unknown>,
   ): Promise<MutateResult> {
     assertSafeId(id, 'project id')
     return withLock(id, async () => {
       const dir = await requireDir(id)
       const current = await readProjectAt(dir)
       const draft = structuredClone(current)
-      await fn(draft)
+      const outcome = await fn(draft)
+      if (outcome === false) {
+        return { project: current, rev: current.rev, updatedAt: current.updatedAt }
+      }
       const updatedAt = now()
       const candidate = {
         ...draft,
