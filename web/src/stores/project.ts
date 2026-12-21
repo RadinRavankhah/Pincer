@@ -5,7 +5,16 @@ import {
   newId,
   type Project,
   removeShotFromProject,
+  reorderShot as reorderShotOperation,
   type Shot,
+  setShotSpeed,
+  setShotTransition,
+  shotAtTime,
+  splitShotAt,
+  type TransitionId,
+  transitionDef,
+  trimShotAt,
+  trimShot as trimShotOperation,
 } from '@roughcut/shared'
 import { create } from 'zustand'
 import { mergeAssetJobs, userContentFingerprint } from '../lib/sync'
@@ -46,6 +55,13 @@ interface ProjectStoreState {
   rename(name: string): void
   addShot(asset: Asset): boolean
   removeShot(shotId: string): void
+  trimShot(shotId: string, edge: 'in' | 'out', sourceDelta: number): boolean
+  trimAt(shotId: string, edge: 'in' | 'out', time: number): boolean
+  splitAt(time: number): string | null
+  reorderShot(shotId: string, targetIndex: number): boolean
+  setSpeed(shotId: string, speed: number): boolean
+  setPitch(shotId: string, pitch: boolean): boolean
+  setTransition(shotId: string, transition: TransitionId | null): boolean
   setMusic(asset: Asset): boolean
   clearMusic(): void
   adoptServer(server: Project): void
@@ -226,6 +242,77 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     get().edit((draft) => {
       removeShotFromProject(draft, shotId)
     }, 'Removed shot')
+  },
+
+  trimShot(shotId, edge, sourceDelta) {
+    let changed = false
+    get().edit((draft) => {
+      changed = trimShotOperation(draft, shotId, edge, sourceDelta)
+    }, 'Trimmed a shot')
+    return changed
+  },
+
+  trimAt(shotId, edge, time) {
+    let changed = false
+    get().edit(
+      (draft) => {
+        changed = trimShotAt(draft, shotId, edge, time)
+      },
+      edge === 'in' ? 'Trimmed start' : 'Trimmed end',
+    )
+    return changed
+  },
+
+  splitAt(time) {
+    const current = get().project
+    const target = current ? shotAtTime(current, time) : null
+    if (!target) return null
+    let rightId: string | null = null
+    get().edit((draft) => {
+      rightId = splitShotAt(draft, target.shot.id, time)
+    }, 'Split shot')
+    return rightId
+  },
+
+  reorderShot(shotId, targetIndex) {
+    let changed = false
+    get().edit((draft) => {
+      changed = reorderShotOperation(draft, shotId, targetIndex)
+    }, 'Reordered shots')
+    return changed
+  },
+
+  setSpeed(shotId, speed) {
+    let changed = false
+    get().edit((draft) => {
+      changed = setShotSpeed(draft, shotId, speed)
+    }, `Speed: ${speed}×`)
+    return changed
+  },
+
+  setPitch(shotId, pitch) {
+    let changed = false
+    get().edit(
+      (draft) => {
+        const shot = draft.shots.find((candidate) => candidate.id === shotId)
+        if (!shot || shot.pitch === pitch) return
+        shot.pitch = pitch
+        changed = true
+      },
+      pitch ? 'Kept audio pitch' : 'Changed audio pitch',
+    )
+    return changed
+  },
+
+  setTransition(shotId, transition) {
+    let changed = false
+    get().edit(
+      (draft) => {
+        changed = setShotTransition(draft, shotId, transition)
+      },
+      transition ? `Transition: ${transitionDef(transition).label}` : 'Removed transition',
+    )
+    return changed
   },
 
   setMusic(asset) {
