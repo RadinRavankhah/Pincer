@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Roughcut \u2014 a local, beginner-friendly ffmpeg video cutter (Paper Studio theme).",
+  "description": "Roughcut — a local, beginner-friendly ffmpeg video cutter (Paper Studio theme).",
   "engines": {
     "node": ">=22"
   },
@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
+    "@playwright/test": "^1.66.1",
     "tsx": "^4.23.16",
     "typescript": "~5.9.3",
     "vitest": "^4.1.12"
