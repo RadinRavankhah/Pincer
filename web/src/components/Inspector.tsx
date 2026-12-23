@@ -227,8 +227,8 @@ function ProjectInspector({ project }: { project: Project }) {
         </div>
 
         <p className="sec-note">
-          Trim, split, speed and transitions are live. Playback arrives in M6; looks, sound and text
-          controls arrive in M7.
+          Trim, split, speed and transitions are live, and playback previews the cut. Looks, sound
+          and text controls arrive in M7.
         </p>
       </div>
     </>
@@ -458,7 +458,10 @@ function ShotInspector({ project, shot }: { project: Project; shot: Shot }) {
                   <small>Turns every part up or down to the same comfortable level.</small>
                 </span>
               </label>
-              <p className="sec-note">Sound controls arrive in M7.</p>
+              <p className="sec-note">
+                Sound controls arrive in M7. Preview dips music by a fixed 40% while a shot with
+                audio plays; export uses real sidechain ducking.
+              </p>
             </div>
           </>
         ) : null}

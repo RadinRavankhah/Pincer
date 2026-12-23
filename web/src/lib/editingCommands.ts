@@ -2,6 +2,7 @@ import { layout } from '@roughcut/shared'
 import { useEditorStore } from '../stores/editor'
 import { useProjectStore } from '../stores/project'
 import { pushToast } from '../stores/ui'
+import { seekPlayhead } from './playback'
 import { jumpCut } from './timelineMath'
 
 export function splitAtPlayhead(): string | null {
@@ -48,12 +49,12 @@ export function stepFrame(direction: -1 | 1): void {
   if (!project) return
   const total = layout(project).total
   const current = useEditorStore.getState().playheadSec
-  useEditorStore.getState().setPlayhead(Math.min(total, Math.max(0, current + direction / 30)))
+  seekPlayhead(Math.min(total, Math.max(0, current + direction / 30)))
 }
 
 export function jumpToCut(direction: -1 | 1): void {
   const project = useProjectStore.getState().project
   if (!project) return
   const editor = useEditorStore.getState()
-  editor.setPlayhead(jumpCut(layout(project), editor.playheadSec, direction))
+  seekPlayhead(jumpCut(layout(project), editor.playheadSec, direction))
 }

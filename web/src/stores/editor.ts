@@ -15,6 +15,8 @@ interface EditorState {
   inspectorTab: InspectorTab
   zoom: number
   playheadSec: number
+  playing: boolean
+  comparing: boolean
   uploadingName: string | null
   uploadingIndex: number
   uploadingTotal: number
@@ -22,6 +24,8 @@ interface EditorState {
   setInspectorTab(tab: InspectorTab): void
   setZoom(zoom: number): void
   setPlayhead(seconds: number): void
+  setPlaying(playing: boolean): void
+  setComparing(comparing: boolean): void
   setUploading(state: { name: string | null; index?: number; total?: number }): void
   reset(): void
 }
@@ -32,6 +36,8 @@ export const useEditorStore = create<EditorState>((set) => {
     inspectorTab: 'trim' as InspectorTab,
     zoom: 1,
     playheadSec: 0,
+    playing: false,
+    comparing: false,
     uploadingName: null as string | null,
     uploadingIndex: 0,
     uploadingTotal: 0,
@@ -49,6 +55,12 @@ export const useEditorStore = create<EditorState>((set) => {
     },
     setPlayhead(seconds) {
       set({ playheadSec: Number.isFinite(seconds) ? Math.max(0, seconds) : 0 })
+    },
+    setPlaying(playing) {
+      set({ playing })
+    },
+    setComparing(comparing) {
+      set({ comparing })
     },
     setUploading({ name, index = 0, total = 0 }) {
       set({ uploadingName: name, uploadingIndex: index, uploadingTotal: total })

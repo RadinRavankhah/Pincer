@@ -43,13 +43,14 @@ export interface PlaybackFrame {
 
 function activeFrom(
   project: Project,
+  placedShots: readonly ProjectLayoutShotLike[],
   index: number,
   time: number,
   role: ActiveRole,
   progress: number | null,
 ): ActiveShot | null {
   const shot = project.shots[index]
-  const placed = layout(project).shots[index]
+  const placed = placedShots[index]
   if (!shot || !placed) return null
   const local = clamp(time - placed.start, 0, placed.duration)
   return {
@@ -64,8 +65,9 @@ function activeFrom(
 
 /** Frame model for a playhead time — the only bridge between `layout()` and the player. */
 export function playbackFrameAt(project: Project, at: number): PlaybackFrame {
-  const placedShots = layout(project).shots
-  const total = layout(project).total
+  const layoutResult = layout(project)
+  const placedShots = layoutResult.shots
+  const total = layoutResult.total
   const time = clamp(at, 0, total)
 
   for (let index = 1; index < placedShots.length; index += 1) {
@@ -75,8 +77,8 @@ export function playbackFrameAt(project: Project, at: number): PlaybackFrame {
     const overlapEnd = placed.start + placed.overlapBefore
     if (time >= placed.start - EPSILON && time <= overlapEnd + EPSILON) {
       const progress = clamp((time - placed.start) / placed.overlapBefore, 0, 1)
-      const outgoing = activeFrom(project, index - 1, time, 'outgoing', progress)
-      const incoming = activeFrom(project, index, time, 'incoming', progress)
+      const outgoing = activeFrom(project, placedShots, index - 1, time, 'outgoing', progress)
+      const incoming = activeFrom(project, placedShots, index, time, 'incoming', progress)
       const active = [outgoing, incoming].filter((item): item is ActiveShot => item !== null)
       const primary = incoming ?? active[0]
       if (!primary) break
@@ -105,7 +107,7 @@ export function playbackFrameAt(project: Project, at: number): PlaybackFrame {
     }
     if (index === placedShots.length - 1) primaryIndex = index
   }
-  const primary = activeFrom(project, primaryIndex, time, 'single', null)
+  const primary = activeFrom(project, placedShots, primaryIndex, time, 'single', null)
   const active = primary ? [primary] : []
   const defaultLook = active[0]?.shot.look ?? {
     preset: 'Original',

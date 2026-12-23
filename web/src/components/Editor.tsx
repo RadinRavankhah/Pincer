@@ -8,6 +8,13 @@ import {
   stepFrame,
   trimSelectedAt,
 } from '../lib/editingCommands'
+import {
+  seekPlayhead,
+  startCompare,
+  stopCompare,
+  toggleFullscreen,
+  togglePlayback,
+} from '../lib/playback'
 import { refreshProjectFromServer } from '../lib/projectActions'
 import { hasPendingMedia } from '../lib/sync'
 import { useEditorStore } from '../stores/editor'
@@ -72,7 +79,7 @@ export function Editor() {
   }, [project, selection])
 
   useEffect(() => {
-    if (playheadSec > total) useEditorStore.getState().setPlayhead(total)
+    if (playheadSec > total) seekPlayhead(total)
   }, [playheadSec, total])
 
   useEffect(() => {
@@ -100,6 +107,26 @@ export function Editor() {
       if (event.ctrlKey || event.metaKey || event.altKey) return
 
       switch (event.key) {
+        case ' ':
+        case 'Spacebar':
+          if (
+            event.target instanceof HTMLElement &&
+            event.target.closest('button, a, input, textarea, select, [role="button"]')
+          ) {
+            break
+          }
+          event.preventDefault()
+          togglePlayback()
+          break
+        case 'f':
+        case 'F':
+          event.preventDefault()
+          toggleFullscreen()
+          break
+        case '\\':
+          event.preventDefault()
+          if (!event.repeat) startCompare()
+          break
         case '?':
           event.preventDefault()
           ui.setShortcutsOpen(!ui.shortcutsOpen)
@@ -142,8 +169,20 @@ export function Editor() {
           break
       }
     }
+    function onKeyUp(event: KeyboardEvent) {
+      if (event.key === '\\') stopCompare()
+    }
+    function onBlur() {
+      stopCompare()
+    }
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
+    }
   }, [])
 
   useEffect(() => {

@@ -13,6 +13,8 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { mediaUrl } from '../lib/api'
 import { splitAtPlayhead } from '../lib/editingCommands'
+import { seekPlayhead } from '../lib/playback'
+import { subscribePlayerTime } from '../lib/player'
 import { reorderTarget, timeAtClientX } from '../lib/timelineMath'
 import { useEditorStore } from '../stores/editor'
 import { useProjectStore } from '../stores/project'
@@ -38,7 +40,8 @@ export function Timeline() {
   const zoom = useEditorStore((s) => s.zoom)
   const setZoom = useEditorStore((s) => s.setZoom)
   const playheadSec = useEditorStore((s) => s.playheadSec)
-  const setPlayhead = useEditorStore((s) => s.setPlayhead)
+  const playheadRef = useRef<HTMLDivElement>(null)
+  const timingRef = useRef({ pxPerSec: 1, total: 0 })
   const scrollRef = useRef<HTMLDivElement>(null)
   const videoLaneRef = useRef<HTMLDivElement>(null)
   const [scrollWidth, setScrollWidth] = useState(0)
@@ -48,6 +51,17 @@ export function Timeline() {
     shotId: string
     element: HTMLElement
   } | null>(null)
+
+  useEffect(
+    () =>
+      subscribePlayerTime((time) => {
+        const element = playheadRef.current
+        const timing = timingRef.current
+        if (!element) return
+        element.style.left = `${(RAIL_WIDTH + Math.min(time, timing.total) * timing.pxPerSec).toFixed(1)}px`
+      }),
+    [],
+  )
 
   useEffect(() => {
     const element = scrollRef.current
@@ -78,6 +92,7 @@ export function Timeline() {
   const laneWidth = Math.max(total * pxPerSec, avail) + 8
   const contentWidth = RAIL_WIDTH + laneWidth
   const playhead = Math.min(playheadSec, total)
+  timingRef.current = { pxPerSec, total }
 
   const step = RULER_STEPS.find((candidate) => candidate * pxPerSec >= 62) ?? 120
   const ticks: Array<{ key: number; major: boolean; left: number; label: string | null }> = []
@@ -129,7 +144,7 @@ export function Timeline() {
     event.preventDefault()
     const rect = event.currentTarget.getBoundingClientRect()
     const setFromX = (clientX: number) => {
-      setPlayhead(timeAtClientX(clientX, rect.left, pxPerSec, total))
+      seekPlayhead(timeAtClientX(clientX, rect.left, pxPerSec, total))
     }
     setFromX(event.clientX)
     function move(pointerEvent: PointerEvent) {
@@ -497,6 +512,7 @@ export function Timeline() {
 
           <div
             className="playhead"
+            ref={playheadRef}
             style={{ left: `${(RAIL_WIDTH + playhead * pxPerSec).toFixed(1)}px` }}
           />
         </div>

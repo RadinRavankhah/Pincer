@@ -41,6 +41,14 @@ export function PlayIcon() {
   )
 }
 
+export function PauseIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+      <path d="M4 2.6h2.2v8.8H4zM7.8 2.6H10v8.8H7.8z" fill="currentColor" />
+    </svg>
+  )
+}
+
 export function PrevCutIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">

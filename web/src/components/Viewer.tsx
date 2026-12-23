@@ -1,9 +1,17 @@
-import { clamp, fmtTC, frameSize, layout, RATIOS, shotAtTime } from '@roughcut/shared'
+import { clamp, frameSize, layout, RATIOS, shotAtTime } from '@roughcut/shared'
 import { type CSSProperties, type DragEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { mediaUrl } from '../lib/api'
+import { startCompare, stopCompare } from '../lib/playback'
+import {
+  PlayerController,
+  type PlayerStatus,
+  setActivePlayer,
+  subscribePlayerTime,
+} from '../lib/player'
 import { importFiles } from '../lib/projectActions'
 import { useEditorStore } from '../stores/editor'
 import { useProjectStore } from '../stores/project'
+import { useSystemStore } from '../stores/system'
 import { ChevronIcon } from './icons'
 import { Transport } from './Transport'
 
@@ -28,10 +36,86 @@ export function Viewer() {
   const project = useProjectStore((s) => s.project)
   const playheadSec = useEditorStore((s) => s.playheadSec)
   const uploadingName = useEditorStore((s) => s.uploadingName)
+  const comparing = useEditorStore((s) => s.comparing)
+  const quality = useSystemStore((s) => s.config.previewQuality)
   const stageRef = useRef<HTMLDivElement>(null)
+  const frameRef = useRef<HTMLDivElement>(null)
+  const videoARef = useRef<HTMLVideoElement>(null)
+  const videoBRef = useRef<HTMLVideoElement>(null)
+  const audioRef = useRef<HTMLAudioElement>(null)
+  const textOverlayRef = useRef<HTMLDivElement>(null)
+  const captionSpanRef = useRef<HTMLSpanElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const controllerRef = useRef<PlayerController | null>(null)
+  const projectRef = useRef<typeof project>(null)
   const [dragOver, setDragOver] = useState(false)
+  const [videoReady, setVideoReady] = useState(false)
+  const [playerStatus, setPlayerStatus] = useState<PlayerStatus>({ state: 'idle', message: '' })
   const stage = useStageSize(stageRef)
+
+  // One controller per mounted editor; it owns the pooled elements and master clock.
+  useEffect(() => {
+    const frame = frameRef.current
+    const videoA = videoARef.current
+    const videoB = videoBRef.current
+    const audio = audioRef.current
+    if (!frame || !videoA || !videoB || !audio) return
+    let controller: PlayerController | null = null
+    controller = new PlayerController({
+      videos: [videoA, videoB],
+      audio,
+      frame,
+      onPlaying: (playing) => {
+        const editor = useEditorStore.getState()
+        editor.setPlaying(playing)
+        if (!playing && controller) editor.setPlayhead(controller.currentTime)
+      },
+      onStatus: (status) => setPlayerStatus(status),
+      onReady: (ready) => setVideoReady(ready),
+    })
+    controllerRef.current = controller
+    setActivePlayer(controller)
+    return () => {
+      controllerRef.current = null
+      if (controller) controller.destroy()
+    }
+  }, [])
+
+  // Structural edits, quality changes and compare state feed the controller.
+  useEffect(() => {
+    const controller = controllerRef.current
+    if (!controller) return
+    controller.setQuality(quality)
+    controller.setComparing(comparing)
+    controller.setProject(project)
+  }, [project, quality, comparing])
+
+  // Tick updates are imperative: caption text and text-overlay visibility only.
+  useEffect(() => {
+    return subscribePlayerTime((time) => {
+      const current = projectRef.current
+      if (!current) return
+      const total = layout(current).total
+      const t = Math.min(time, total)
+
+      const text = current.text
+      if (textOverlayRef.current && text) {
+        textOverlayRef.current.hidden = !(t >= text.start && t <= text.end)
+      }
+      const cue = current.captions?.cues.find((item) => t >= item.start && t <= item.end)
+      if (captionSpanRef.current) {
+        if (cue) {
+          if (captionSpanRef.current.textContent !== cue.text) {
+            captionSpanRef.current.textContent = cue.text
+          }
+          captionSpanRef.current.hidden = false
+        } else {
+          captionSpanRef.current.textContent = ''
+          captionSpanRef.current.hidden = true
+        }
+      }
+    })
+  }, [])
 
   const frameDims = useMemo(() => {
     if (!project || !stage.width || !stage.height) return { width: 0, height: 0 }
@@ -47,6 +131,8 @@ export function Viewer() {
     }
     return { width: Math.round(width), height: Math.round(height) }
   }, [project, stage.width, stage.height])
+
+  projectRef.current = project
 
   if (!project) return null
 
@@ -99,6 +185,10 @@ export function Viewer() {
   const cue = project.captions?.cues.find(
     (item) => playheadSec >= item.start && playheadSec <= item.end,
   )
+  const footNote =
+    playerStatus.state === 'ready'
+      ? `${playerStatus.message} · transitions & ducking approximate — export is exact`
+      : playerStatus.message || 'Preparing preview…'
 
   function openPicker() {
     inputRef.current?.click()
@@ -146,27 +236,61 @@ export function Viewer() {
           {hasShots ? (
             <button
               type="button"
-              className="compare-btn"
-              disabled
-              title="Hold to compare arrives with the preview player in M6"
+              className={`compare-btn${comparing ? ' on' : ''}`}
+              title="Hold to compare with the original look and no vignette (\\)"
+              aria-label="Hold to compare with the original"
+              aria-pressed={comparing}
+              onPointerDown={(event) => {
+                event.preventDefault()
+                startCompare()
+              }}
+              onPointerUp={stopCompare}
+              onPointerLeave={stopCompare}
+              onPointerCancel={stopCompare}
+              onKeyDown={(event) => {
+                if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) {
+                  event.preventDefault()
+                  startCompare()
+                }
+              }}
+              onKeyUp={(event) => {
+                if (event.key === ' ' || event.key === 'Enter') stopCompare()
+              }}
+              onBlur={stopCompare}
             >
               <kbd>\</kbd>
-              <span>Hold to compare</span>
+              <span>{comparing ? 'Original' : 'Hold to compare'}</span>
             </button>
           ) : null}
         </div>
 
         <div
-          className="frame"
+          className={`frame${videoReady ? ' video-ready' : ''}`}
+          ref={frameRef}
           style={{ width: frameDims.width || undefined, height: frameDims.height || undefined }}
         >
           {hasShots ? (
             <>
-              <div className="frame-poster" style={posterStyle} aria-hidden="true" />
-              {showText && text ? (
+              {/* biome-ignore lint/a11y/useMediaCaption: decorative preview frame; captions render as the visible DOM overlay */}
+              <video className="player-video" ref={videoARef} preload="auto" playsInline />
+              {/* biome-ignore lint/a11y/useMediaCaption: decorative preview frame; captions render as the visible DOM overlay */}
+              <video className="player-video" ref={videoBRef} preload="auto" playsInline />
+              {/* biome-ignore lint/a11y/useMediaCaption: music bed is represented by the caption overlay and transport */}
+              <audio ref={audioRef} preload="auto" />
+              <div
+                className="frame-poster"
+                style={posterStyle}
+                hidden={videoReady}
+                aria-hidden="true"
+              />
+              <div className="player-vignette" aria-hidden="true" />
+              <div className="player-veil" aria-hidden="true" />
+              {text ? (
                 <div
                   className="overlay-text"
+                  ref={textOverlayRef}
                   data-style={text.style}
+                  hidden={!showText}
                   style={{
                     left: `${text.x * 100}%`,
                     top: `${text.y * 100}%`,
@@ -183,7 +307,9 @@ export function Viewer() {
                   data-style={project.captions.style}
                   aria-live="off"
                 >
-                  {cue ? <span className="cap-line">{cue.text}</span> : null}
+                  <span className="cap-line" ref={captionSpanRef} hidden={!cue}>
+                    {cue?.text ?? ''}
+                  </span>
                 </div>
               ) : null}
             </>
@@ -231,9 +357,8 @@ export function Viewer() {
 
         {hasShots ? (
           <div className="stage-foot">
-            <span className="synthetic-note">
-              Poster frame · {fmtTC(Math.min(playheadSec, total))} / {fmtTC(total)} · playback
-              arrives in M6
+            <span className="synthetic-note" title="Preview is approximate; export is exact">
+              {footNote}
             </span>
           </div>
         ) : null}

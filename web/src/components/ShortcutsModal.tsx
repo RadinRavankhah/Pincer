@@ -11,9 +11,9 @@ const ROWS: Array<{ keys: string[]; label: string; future?: boolean }> = [
   { keys: ['Ctrl', 'Z'], label: 'Undo' },
   { keys: ['Shift', 'Ctrl', 'Z'], label: 'Redo' },
   { keys: ['?'], label: 'This shortcuts card' },
-  { keys: ['Space'], label: 'Play / pause', future: true },
-  { keys: ['\\'], label: 'Hold to compare with original', future: true },
-  { keys: ['F'], label: 'Fullscreen viewer', future: true },
+  { keys: ['Space'], label: 'Play / pause' },
+  { keys: ['\\'], label: 'Hold to compare with the original look' },
+  { keys: ['F'], label: 'Fullscreen viewer' },
 ]
 
 export function ShortcutsModal() {
@@ -97,8 +97,8 @@ export function ShortcutsModal() {
           ))}
         </div>
         <p className="sec-note shortcuts-note">
-          On a Mac, Ctrl is ⌘. <kbd>Esc</kbd> closes this card. Playback and viewer preview keys
-          arrive with the player in M6.
+          On a Mac, Ctrl is ⌘. <kbd>Esc</kbd> closes this card. Preview approximates transitions and
+          ducking; the exported file is exact.
         </p>
       </div>
     </div>
