@@ -3,7 +3,7 @@
 A local, beginner-friendly video cutter built on ffmpeg — no accounts, no cloud, no timeline anxiety.
 **Design locked: Paper Studio** — warm paper chrome, ink type, one cobalt accent, and the footage sitting in a dark neutral monitor.
 
-This repo is in the build phase: **M0–M5 are done** — scaffold, shared core, server foundation, assets/media services, the web editor shell, and real timeline editing with undo/redo + history (trim, split, reorder, speed, transitions, playhead scrub, shortcuts). Playback (M6), wired inspector + captions (M7) and export (M8) are next.
+This repo is in the build phase: **M0–M6 are done** — scaffold, shared core, server foundation, assets/media services, the web editor shell, real timeline editing with undo/redo + history, and the pooled preview player (proxy/full playback, cuts, crossfades, looks, overlays, ducking, compare, fullscreen). Wired inspector + captions (M7) and export (M8) are next.
 
 ## Quickstart
 
@@ -20,7 +20,7 @@ pnpm dev        # Fastify API on :5178 + Vite on http://localhost:5173
 | `pnpm build` | typecheck, then build the web app into `web/dist` |
 | `pnpm start` | production mode: serve `web/dist` + API, open the browser with `?token=` |
 | `pnpm check` | Biome + TypeScript across `shared`, `server`, `web`, `scripts` |
-| `pnpm test` | Vitest: 249 tests — shared core (schema, layout, editing invariants, looks, command builder + snapshots), server (stores, routes, security, ffmpeg runner, real-ffmpeg builders + asset pipeline), and web stores/history/gestures/timeline math |
+| `pnpm test` | Vitest: 256 tests — shared core (schema, layout, editing invariants, looks, command builder + snapshots), server (stores, routes, security, ffmpeg runner, real-ffmpeg builders + asset pipeline), and web stores/history/gestures/timeline/player math |
 | `pnpm smoke:ffmpeg` | runs the builder's exact args through real system ffmpeg on generated clips (5 cases; full-mp4/full-gif need a font file in the job dir — open item) |
 | `pnpm e2e` | placeholder until M9 |
 
@@ -32,8 +32,8 @@ shared/     @roughcut/shared — Zod Project schema, layout() timing, look/trans
 server/     @roughcut/server — Fastify 5 local API: health, system/settings/reveal, projects CRUD with rev checks,
             multipart asset import, ffprobe, serial media queue, proxy/sprite/waveform builders, Range streaming
 web/        @roughcut/web — React 19 + Vite 7 + Zustand; Paper Studio shell ported from the prototype, self-hosted Onest/Geist Mono,
-            project picker, library (sprites/waveform), viewer poster at the playhead, timeline editing (trim/split/reorder/speed/
-            transitions), undo/redo + history popover, shortcuts, inspector controls, 500 ms autosave
+            project picker, library (sprites/waveform), pooled player (proxy/full, cuts, crossfades, looks, overlays, ducking, compare),
+            timeline editing (trim/split/reorder/speed/transitions), undo/redo + history popover, shortcuts, inspector controls, 500 ms autosave
 prototype/  locked clickable design prototype (open prototype/index.html) + archived theme variants
 docs/       BUILD_PLAN.md (contract + milestones), hero screenshots
 scripts/    dev launcher, real-ffmpeg smoke test, e2e placeholder
@@ -59,7 +59,8 @@ The design system is in [DESIGN.md](DESIGN.md). The design reference itself is [
 - ✅ **M3** assets & media services — multipart streaming import (20 GB cap, unique names, temp cleanup), ffprobe classification (video/audio/image), serial media job queue (dedupe, cancel, shutdown), proxy builder (1280 box H.264/AAC), 10-frame filmstrip sprite, 400-bin waveform, lazy re-queue with `202 { state: "building" }`, Range/206/416 streaming, asset delete guarded by `asset_in_use`; verified by real-ffmpeg route tests and a real-HTTP prod smoke (upload 1080p → proxy+sprite ready, waveform peaks, Range checks)
 - ✅ **M4** web shell & project lifecycle — project picker (new/open/delete, first-run), Paper Studio shell (TopBar, Library with real sprite hover-scrub + audio waveforms + drag/drop import, viewer poster frame, transport with Draft/Full persisted setting, timeline rendered from `layout()` with zoom/fit, contextual inspector skeleton, status bar save pill), 500 ms autosave with stale-rev conflict reload toast, add clip/music to cut, remove shot/clip, media URLs via `?token=` for `<img>` tags; 226 tests green, browser-verified on the prod build
 - ✅ **M5** timeline editing + history — shared editing rules (trim/split/reorder/speed/transition/remove, min-span and overlay clamping), labelled undo/redo capped at 40 with drag gestures as single history entries, history popover, pointer trim handles, drag reorder with drop indicator, ruler scrub + playhead-driven viewer/timecode/cut jumps, transition picker with real 0.6 s overlaps, inspector Start/End/Split/Speed/Pitch controls, shortcuts card (`?`, `S`, `I`/`O`, `[`/`]`, arrows, Delete, Ctrl/⌘Z, Shift+Ctrl/⌘Z); 249 tests green, browser-verified on the prod build
-- ⬜ **M6** preview player · **M7** inspector + captions import · **M8** export + under the hood · **M9** hardening
+- ✅ **M6** preview player — framework-free `PlayerController` with two pooled videos + music audio, rAF master clock, proxy/full source selection with fallbacks, cut swaps and preload, CSS look filters + vignette, crossfade/fade/slide/whip/zoom transition approximations, DOM text/caption overlays on the clock, approximated 40% ducking, hold-to-compare (`\`/button), Space play/pause, fullscreen, live transport timecode and cut jumps; 256 tests green, browser-verified on the prod build
+- ⬜ **M7** inspector + captions import · **M8** export + under the hood · **M9** hardening
 
 **Open items carried forward:** bundle `ffmpeg`/`ffprobe` binaries + Onest TTF (exports need `font.ttf`); `pnpm smoke:ffmpeg` full-mp4/full-gif fail on Windows until the job dir has a font file (pass/fail cases listed in BUILD_PLAN §0).
 
