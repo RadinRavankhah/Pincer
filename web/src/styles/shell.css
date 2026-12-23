@@ -1213,7 +1213,9 @@ kbd {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 12px;
+  width: 22%;
+  max-width: 12px;
+  min-width: 2px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1272,8 +1274,8 @@ kbd {
   position: absolute;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: 22px;
-  height: 22px;
+  width: var(--gap-size, 22px);
+  height: var(--gap-size, 22px);
   border-radius: 50%;
   background: var(--raised);
   border: 1px solid var(--line-strong);

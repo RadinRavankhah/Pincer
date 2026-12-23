@@ -565,7 +565,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     const total = layout(current).total
     if (total <= 0) return false
     const start = Math.round(clamp(time, 0, Math.max(0, total - 0.5)) * 1000) / 1000
-    const end = Math.round(Math.min(total, start + 5) * 1000) / 1000
+    // Floor the end: rounding up can overshoot a trim-derived fractional total and fail validation.
+    const end = Math.floor(Math.min(total, start + 5) * 1000) / 1000
     get().edit((draft) => {
       draft.text = {
         text: 'Your words here',

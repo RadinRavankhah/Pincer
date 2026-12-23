@@ -21,6 +21,8 @@ export function Popover({
   align = 'left',
 }: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null)
 
   useLayoutEffect(() => {
@@ -46,13 +48,13 @@ export function Popover({
     function onPointerDown(event: PointerEvent) {
       const target = event.target as Node | null
       if (target && (ref.current?.contains(target) || anchor.contains(target))) return
-      onClose()
+      onCloseRef.current()
     }
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
-        onClose()
+        onCloseRef.current()
       }
     }
     document.addEventListener('pointerdown', onPointerDown)
@@ -60,9 +62,10 @@ export function Popover({
     return () => {
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown, true)
-      if (ref.current?.contains(document.activeElement)) anchor.focus({ preventScroll: true })
+      // By passive cleanup time unmounting has often moved focus to <body>; return it to a live anchor.
+      if (anchor.isConnected) anchor.focus({ preventScroll: true })
     }
-  }, [anchor, onClose])
+  }, [anchor])
 
   return (
     <div

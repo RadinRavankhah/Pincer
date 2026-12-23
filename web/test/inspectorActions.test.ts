@@ -168,6 +168,21 @@ describe('M7 document actions', () => {
     expect(() => parseProject(useProjectStore.getState().project)).not.toThrow()
   })
 
+  it('keeps added text inside a fractional trim-derived cut total', () => {
+    const doc = fixture()
+    const shot = doc.shots[0]
+    if (!shot) throw new Error('fixture needs a shot')
+    shot.srcOut = 2.8095
+    useProjectStore.getState().load(doc, null)
+    const total = layout(useProjectStore.getState().project!).total
+    expect(total).toBeCloseTo(6.8095, 6)
+    expect(() => useProjectStore.getState().addText(3)).not.toThrow()
+    const text = useProjectStore.getState().project?.text
+    expect(text?.end).toBeLessThanOrEqual(total)
+    expect(text?.end).toBe(6.809)
+    expect(() => parseProject(useProjectStore.getState().project)).not.toThrow()
+  })
+
   it('imports, edits, restyles and clears caption cues with clamping', () => {
     const store = useProjectStore.getState()
     expect(

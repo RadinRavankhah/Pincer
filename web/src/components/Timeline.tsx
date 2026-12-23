@@ -13,6 +13,7 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { mediaUrl } from '../lib/api'
 import { splitAtPlayhead } from '../lib/editingCommands'
+import { countRender } from '../lib/perf'
 import { seekPlayhead } from '../lib/playback'
 import { subscribePlayerTime } from '../lib/player'
 import { reorderTarget, timeAtClientX } from '../lib/timelineMath'
@@ -34,6 +35,7 @@ function tickLabel(seconds: number): string {
 }
 
 export function Timeline() {
+  countRender('timelineRenders')
   const project = useProjectStore((s) => s.project)
   const selection = useEditorStore((s) => s.selection)
   const select = useEditorStore((s) => s.select)
@@ -364,11 +366,13 @@ export function Timeline() {
                       type="button"
                       className={`clip${selected ? ' selected' : ''}${draggingId === shot.id ? ' dragging' : ''}`}
                       data-shot-id={shot.id}
-                      style={{
-                        left: `${x.toFixed(1)}px`,
-                        width: `${Math.max(6, width - 2).toFixed(1)}px`,
-                        ...shotBackground(shot.assetId),
-                      }}
+                      style={
+                        {
+                          left: `${x.toFixed(1)}px`,
+                          width: `${Math.max(6, width - 2).toFixed(1)}px`,
+                          ...shotBackground(shot.assetId),
+                        } as CSSProperties
+                      }
                       onPointerDown={(event) => startClipPointer(event, shot.id)}
                       onClick={() => select({ kind: 'shot', id: shot.id })}
                       aria-label={`${asset?.name ?? 'Clip'}, ${fmtDur(placed.duration)}${selected ? ', selected' : ''}`}
@@ -408,12 +412,26 @@ export function Timeline() {
                 const shot = project.shots[placed.index]
                 if (!shot || placed.index === 0) return null
                 const label = shot.transition ? transitionDef(shot.transition).label : null
+                const prev = layoutResult.shots[placed.index - 1]
+                const gapSize = Math.min(
+                  22,
+                  Math.max(
+                    6,
+                    Math.min(prev ? prev.duration * pxPerSec : 12, placed.duration * pxPerSec - 2) *
+                      0.55,
+                  ),
+                )
                 return (
                   <button
                     key={`gap-${shot.id}`}
                     type="button"
                     className={`gap-chip${shot.transition ? ' on' : ''}${transitionAnchor?.shotId === shot.id ? ' open' : ''}`}
-                    style={{ left: `${(placed.start * pxPerSec).toFixed(1)}px` }}
+                    style={{
+                      left: `${(placed.start * pxPerSec).toFixed(1)}px`,
+                      width: `${gapSize.toFixed(1)}px`,
+                      height: `${gapSize.toFixed(1)}px`,
+                      fontSize: `${Math.max(8, gapSize * 0.62).toFixed(1)}px`,
+                    }}
                     title={label ? `${label} — click to change` : 'Add a transition here'}
                     aria-label={
                       label

@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react'
 import { mediaUrl } from '../lib/api'
+import { countRender } from '../lib/perf'
 import { startCompare, stopCompare } from '../lib/playback'
 import {
   getActivePlayer,
@@ -43,7 +44,9 @@ function useStageSize(ref: React.RefObject<HTMLDivElement | null>) {
 }
 
 export function Viewer() {
+  countRender('viewerRenders')
   const project = useProjectStore((s) => s.project)
+  const hasShots = (project?.shots.length ?? 0) > 0
   const playheadSec = useEditorStore((s) => s.playheadSec)
   const uploadingName = useEditorStore((s) => s.uploadingName)
   const comparing = useEditorStore((s) => s.comparing)
@@ -65,8 +68,9 @@ export function Viewer() {
   const [ratioMenuOpen, setRatioMenuOpen] = useState(false)
   const stage = useStageSize(stageRef)
 
-  // One controller per mounted editor; it owns the pooled elements and master clock.
+  // One controller per mounted editor with shots; it owns the pooled elements and master clock.
   useEffect(() => {
+    if (!hasShots) return
     const frame = frameRef.current
     const videoA = videoARef.current
     const videoB = videoBRef.current
@@ -91,7 +95,7 @@ export function Viewer() {
       controllerRef.current = null
       if (controller) controller.destroy()
     }
-  }, [])
+  }, [hasShots])
 
   // Structural edits, quality changes and compare state feed the controller.
   useEffect(() => {
@@ -150,7 +154,6 @@ export function Viewer() {
 
   const layoutResult = layout(project)
   const total = layoutResult.total
-  const hasShots = project.shots.length > 0
   const assetsById = new Map(project.assets.map((asset) => [asset.id, asset]))
   const active = shotAtTime(project, Math.min(playheadSec, total))
   const displayShot = active?.shot ?? project.shots[project.shots.length - 1]
