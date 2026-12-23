@@ -64,6 +64,7 @@ export function ExportSheet() {
   const runRef = useRef(false)
   const esRef = useRef<EventSource | null>(null)
   const firstCardRef = useRef<HTMLButtonElement | null>(null)
+  const wasOpenRef = useRef(false)
   openRef.current = exportOpen
   projectRef.current = project
   viewRef.current = view
@@ -271,12 +272,15 @@ export function ExportSheet() {
 
   useEffect(() => {
     if (exportOpen) {
+      wasOpenRef.current = true
       if (viewRef.current !== 'config') return undefined
       const timer = window.setTimeout(() => {
         firstCardRef.current?.focus({ preventScroll: true })
       }, 80)
       return () => window.clearTimeout(timer)
     }
+    const shouldReturnFocus = wasOpenRef.current
+    wasOpenRef.current = false
     esRef.current?.close()
     esRef.current = null
     const pid = projectRef.current?.id
@@ -298,8 +302,26 @@ export function ExportSheet() {
     setError(null)
     setStarting(false)
     setCanceling(false)
+    if (shouldReturnFocus) {
+      window.setTimeout(() => {
+        document.getElementById('export-trigger')?.focus({ preventScroll: true })
+      }, 0)
+    }
     return undefined
   }, [exportOpen])
+
+  useEffect(() => {
+    if (!exportOpen) return
+    if (view !== 'done' && view !== 'error') return
+    const timer = window.setTimeout(() => {
+      const selector =
+        view === 'done'
+          ? '.export-sheet .ex-foot .btn-primary'
+          : '.export-sheet .ex-foot .btn-secondary'
+      document.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true })
+    }, 60)
+    return () => window.clearTimeout(timer)
+  }, [exportOpen, view])
 
   useEffect(() => {
     return () => {
@@ -317,6 +339,7 @@ export function ExportSheet() {
 
   return (
     <aside
+      id="export-sheet"
       className={`export-sheet${exportOpen ? ' open' : ''}`}
       aria-hidden={!exportOpen}
       aria-label="Export"
@@ -360,7 +383,7 @@ export function ExportSheet() {
               ×
             </button>
           </div>
-          <div className="ex-body">
+          <div className="ex-body" role="alert">
             <p className="sec-sentence">{error.message}</p>
             {error.tail ? <pre className="log">{error.tail}</pre> : null}
             <p className="sec-note">

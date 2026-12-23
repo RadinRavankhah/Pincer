@@ -115,10 +115,12 @@ export function TopBar() {
         </span>
         <button
           type="button"
+          id="export-trigger"
           className={`btn-primary${exportOpen ? ' sheet-open' : ''}`}
           disabled={!hasShots}
           aria-haspopup="dialog"
           aria-expanded={exportOpen}
+          aria-controls="export-sheet"
           title={hasShots ? 'Export your cut as a local file' : 'Add a clip before exporting'}
           onClick={toggleExport}
         >

@@ -8,6 +8,7 @@ import {
   stepFrame,
   trimSelectedAt,
 } from '../lib/editingCommands'
+import { countRender } from '../lib/perf'
 import {
   seekPlayhead,
   startCompare,
@@ -41,6 +42,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 export function Editor() {
+  countRender('editorRenders')
   const project = useProjectStore((s) => s.project)
   const dirty = useProjectStore((s) => s.dirty)
   const selection = useEditorStore((s) => s.selection)
@@ -213,14 +215,14 @@ export function Editor() {
   return (
     <div className="app">
       <TopBar />
-      <div className="workspace">
+      <main className="workspace">
         <Library />
         <div className="stage-wrap">
           <Viewer />
           <Timeline />
         </div>
         <Inspector />
-      </div>
+      </main>
       <StatusBar />
       <ExportSheet />
       {shortcutsOpen ? <ShortcutsModal /> : null}

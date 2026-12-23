@@ -1,5 +1,5 @@
 import { EXPORT_PRESETS, type ExportPresetId, fmtTC, type Project } from '@roughcut/shared'
-import type { RefObject } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import { exportEstimate, exportSizeMb, formatEstimateSeconds } from '../../lib/exportMath'
 
 interface ExportConfigProps {
@@ -26,6 +26,30 @@ export function ExportConfig({
   const fast = estimate.fast
   const reasons = estimate.reasons
 
+  function handleFormatKeys(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (starting) return
+    const target = event.target as HTMLElement
+    if (!target.classList.contains('ex-card')) return
+    const current = EXPORT_PRESETS.findIndex((preset) => preset.id === selected)
+    let next = current
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+      next = (current + 1) % EXPORT_PRESETS.length
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+      next = (current - 1 + EXPORT_PRESETS.length) % EXPORT_PRESETS.length
+    } else if (event.key === 'Home') {
+      next = 0
+    } else if (event.key === 'End') {
+      next = EXPORT_PRESETS.length - 1
+    } else return
+    event.preventDefault()
+    const nextPreset = EXPORT_PRESETS[next]
+    if (!nextPreset) return
+    onPick(nextPreset.id)
+    window.requestAnimationFrame(() => {
+      document.getElementById(`ex-card-${nextPreset.id}`)?.focus()
+    })
+  }
+
   return (
     <>
       <div className="ex-head">
@@ -39,29 +63,39 @@ export function ExportConfig({
       </div>
       <div className="ex-body">
         <div className="ex-label">Format</div>
-        {EXPORT_PRESETS.map((preset, index) => {
-          const on = preset.id === selected
-          return (
-            // biome-ignore lint/a11y/useSemanticElements: format card is a styled radio button as prototyped
-            <button
-              key={preset.id}
-              ref={index === 0 ? firstCardRef : undefined}
-              type="button"
-              className={`ex-card${on ? ' on' : ''}`}
-              role="radio"
-              aria-checked={on}
-              disabled={starting}
-              onClick={() => onPick(preset.id)}
-            >
-              <span className="radio" aria-hidden="true" />
-              <span className="ex-card-main">
-                <span className="ex-card-title">{preset.title}</span>
-                <span className="ex-card-sub">{preset.sub}</span>
-              </span>
-              <span className="ex-card-meta">{exportSizeMb(total, preset.id)} MB</span>
-            </button>
-          )
-        })}
+        {/* biome-ignore lint/a11y/useSemanticElements: cards are styled radio buttons as prototyped */}
+        <div
+          className="ex-formats"
+          role="radiogroup"
+          aria-label="Export format"
+          onKeyDown={handleFormatKeys}
+        >
+          {EXPORT_PRESETS.map((preset) => {
+            const on = preset.id === selected
+            return (
+              // biome-ignore lint/a11y/useSemanticElements: format card is a styled radio button as prototyped
+              <button
+                key={preset.id}
+                id={`ex-card-${preset.id}`}
+                ref={on ? firstCardRef : undefined}
+                type="button"
+                className={`ex-card${on ? ' on' : ''}`}
+                role="radio"
+                aria-checked={on}
+                tabIndex={on ? 0 : -1}
+                disabled={starting}
+                onClick={() => onPick(preset.id)}
+              >
+                <span className="radio" aria-hidden="true" />
+                <span className="ex-card-main">
+                  <span className="ex-card-title">{preset.title}</span>
+                  <span className="ex-card-sub">{preset.sub}</span>
+                </span>
+                <span className="ex-card-meta">{exportSizeMb(total, preset.id)} MB</span>
+              </button>
+            )
+          })}
+        </div>
 
         {fast ? (
           <div className="fast-row eligible">
