@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { LookScope } from './project'
 
 export type InspectorTab = 'trim' | 'speed' | 'look' | 'sound'
 
@@ -13,6 +14,7 @@ export type Selection =
 interface EditorState {
   selection: Selection
   inspectorTab: InspectorTab
+  lookScope: LookScope
   zoom: number
   playheadSec: number
   playing: boolean
@@ -22,6 +24,7 @@ interface EditorState {
   uploadingTotal: number
   select(selection: Selection): void
   setInspectorTab(tab: InspectorTab): void
+  setLookScope(scope: LookScope): void
   setZoom(zoom: number): void
   setPlayhead(seconds: number): void
   setPlaying(playing: boolean): void
@@ -30,10 +33,11 @@ interface EditorState {
   reset(): void
 }
 
-export const useEditorStore = create<EditorState>((set) => {
+export const useEditorStore = create<EditorState>((set, get) => {
   const initial = {
     selection: null as Selection,
     inspectorTab: 'trim' as InspectorTab,
+    lookScope: 'shot' as LookScope,
     zoom: 1,
     playheadSec: 0,
     playing: false,
@@ -45,10 +49,15 @@ export const useEditorStore = create<EditorState>((set) => {
   return {
     ...initial,
     select(selection) {
-      set({ selection })
+      const previous = get().selection
+      const changed = JSON.stringify(previous) !== JSON.stringify(selection)
+      set(changed ? { selection, lookScope: 'shot' } : { selection })
     },
     setInspectorTab(inspectorTab) {
       set({ inspectorTab })
+    },
+    setLookScope(lookScope) {
+      set({ lookScope })
     },
     setZoom(zoom) {
       set({ zoom: Math.min(3, Math.max(1, zoom)) })

@@ -832,3 +832,44 @@
 .frame video::-webkit-media-controls {
   display: none;
 }
+
+/* ── M7 inspector controls ─────────────────────────────────────── */
+.lib-head.sub {
+  margin-top: 20px;
+}
+
+.lib-row:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+
+.cue-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cue-remove {
+  border: 0;
+  background: none;
+  color: var(--mute);
+  font: 500 14px / 1 var(--font);
+  padding: 2px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cue-remove:hover {
+  color: var(--danger);
+  background: rgba(200, 55, 43, 0.08);
+}
+
+.overlay-text:focus-visible {
+  outline: 2px solid var(--tape);
+  outline-offset: 5px;
+}
+
+.preset-strip {
+  scrollbar-width: thin;
+}

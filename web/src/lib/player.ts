@@ -155,7 +155,8 @@ export class PlayerController {
   }
 
   setProject(project: Project | null): void {
-    if ((project?.id ?? null) !== this.lastProjectId) {
+    const projectChanged = (project?.id ?? null) !== this.lastProjectId
+    if (projectChanged) {
       this.forcedProxy.clear()
       this.lastProjectId = project?.id ?? null
     }
@@ -180,7 +181,7 @@ export class PlayerController {
     }
 
     if (!project || project.shots.length === 0) this.pause()
-    this.reconcile(true)
+    this.reconcile(projectChanged)
     this.emit()
   }
 

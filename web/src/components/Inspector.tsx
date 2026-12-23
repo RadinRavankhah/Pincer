@@ -1,42 +1,74 @@
 import {
   type Asset,
+  clamp,
   fmtDur,
   fmtTC,
   frameSize,
   LOOK_PRESETS,
+  LOOK_RANGES,
   layout,
+  lookCssFilter,
   type Project,
+  presetMatches,
+  RATIO_IDS,
   type Shot,
   setShotSpeed,
+  TEXT_STYLE_IDS,
+  type TextStyleId,
 } from '@roughcut/shared'
 import type { CSSProperties, ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { mediaUrl } from '../lib/api'
 import { removeSelectedShot, splitAtPlayhead, trimSelectedAt } from '../lib/editingCommands'
 import { fmtBytes, joinDisplayPath, prettyPath, signedPct } from '../lib/format'
+import { importCaptionFile } from '../lib/inspectorCommands'
 import { removeAssetById, revealFolder } from '../lib/projectActions'
 import { type InspectorTab, useEditorStore } from '../stores/editor'
-import { useProjectStore } from '../stores/project'
+import { type LookKey, useProjectStore } from '../stores/project'
 import { useSystemStore } from '../stores/system'
 import { pushToast } from '../stores/ui'
 import { Waveform } from './Waveform'
 
-function DisabledSlider({
-  label,
-  value,
-  display,
-  min = 0,
-  max = 1,
-  step = 0.01,
-}: {
+const TEXT_COLORS = ['#F2ECDF', '#F2C14E', '#FFFFFF', '#F0644E', '#17150F']
+const round3 = (value: number): number => Math.round(value * 1000) / 1000
+
+interface RangeControlProps {
   label: string
   value: number
   display: string
   min?: number
   max?: number
   step?: number
-}) {
-  const pct = Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100))
+  disabled?: boolean
+  onChange: (value: number) => void
+  onGestureStart?: () => void
+  onGesture?: (value: number) => void
+  onGestureEnd?: () => void
+}
+
+function RangeControl({
+  label,
+  value,
+  display,
+  min = 0,
+  max = 1,
+  step = 0.01,
+  disabled = false,
+  onChange,
+  onGestureStart,
+  onGesture,
+  onGestureEnd,
+}: RangeControlProps) {
+  const sliding = useRef(false)
+  const span = max - min
+  const pct = span > 0 ? Math.min(100, Math.max(0, ((value - min) / span) * 100)) : 0
+
+  function finish() {
+    if (!sliding.current) return
+    sliding.current = false
+    onGestureEnd?.()
+  }
+
   return (
     <div className="field">
       <div className="field-top">
@@ -49,8 +81,20 @@ function DisabledSlider({
         max={max}
         step={step}
         value={value}
-        disabled
-        onChange={() => undefined}
+        disabled={disabled}
+        onChange={(event) => {
+          const next = Number(event.target.value)
+          if (sliding.current && onGesture) onGesture(next)
+          else onChange(next)
+        }}
+        onPointerDown={() => {
+          if (!onGesture) return
+          sliding.current = true
+          onGestureStart?.()
+        }}
+        onPointerUp={finish}
+        onPointerCancel={finish}
+        onBlur={finish}
         style={{ '--p': `${pct.toFixed(1)}%` } as CSSProperties}
         aria-label={label}
       />
@@ -175,6 +219,27 @@ function ProjectInspector({ project }: { project: Project }) {
 
         <div className="sec">
           <div className="sec-title">Canvas</div>
+          {/* biome-ignore lint/a11y/useSemanticElements: button grid styled as a ratio chooser */}
+          <div className="ratio-grid" role="group" aria-label="Canvas shape">
+            {RATIO_IDS.map((ratio) => {
+              const dims = frameSize(ratio, 1080)
+              const on = project.canvas.ratio === ratio
+              return (
+                <button
+                  key={ratio}
+                  type="button"
+                  className={on ? 'on' : ''}
+                  aria-pressed={on}
+                  onClick={() => useProjectStore.getState().setRatio(ratio)}
+                >
+                  <span>{ratio}</span>
+                  <small>
+                    {dims.width}×{dims.height}
+                  </small>
+                </button>
+              )
+            })}
+          </div>
           <div className="trim-readout">
             <div className="trim-cell">
               <div className="k">Shape</div>
@@ -195,7 +260,10 @@ function ProjectInspector({ project }: { project: Project }) {
               <div className="v">{fmtTC(total)}</div>
             </div>
           </div>
-          <p className="sec-note">Switching the canvas shape arrives in M7.</p>
+          <p className="sec-note">
+            Every shot is re-framed to this shape — center crop by default. Export size updates with
+            the canvas.
+          </p>
         </div>
 
         <div className="sec">
@@ -227,8 +295,269 @@ function ProjectInspector({ project }: { project: Project }) {
         </div>
 
         <p className="sec-note">
-          Trim, split, speed and transitions are live, and playback previews the cut. Looks, sound
-          and text controls arrive in M7.
+          Select a shot to trim, look or sound it. Every control here changes both the preview and
+          the exported file; preview transitions and ducking are approximate.
+        </p>
+      </div>
+    </>
+  )
+}
+
+function applyLookValueDraft(
+  draft: Project,
+  shotId: string,
+  key: LookKey,
+  value: number,
+  scope: 'shot' | 'all',
+): void {
+  const [minimum, maximum] = LOOK_RANGES[key]
+  const nextValue = round3(clamp(value, minimum, maximum))
+  const targets =
+    scope === 'all' ? draft.shots : draft.shots.filter((candidate) => candidate.id === shotId)
+  for (const shot of targets) {
+    if (shot.look[key] === nextValue) continue
+    const next = { ...shot.look, [key]: nextValue }
+    const preset = presetMatches(next)
+    shot.look = {
+      preset,
+      exposure: next.exposure,
+      contrast: next.contrast,
+      saturation: next.saturation,
+      warmth: next.warmth,
+      vignette: next.vignette,
+    }
+  }
+}
+
+function LookControls({ project, shot }: { project: Project; shot: Shot }) {
+  const scope = useEditorStore((s) => s.lookScope)
+  const setScope = useEditorStore((s) => s.setLookScope)
+  const setLookPreset = useProjectStore((s) => s.setLookPreset)
+  const setLookValue = useProjectStore((s) => s.setLookValue)
+  const resetLook = useProjectStore((s) => s.resetLook)
+  const beginGesture = useProjectStore((s) => s.beginGesture)
+  const gestureEdit = useProjectStore((s) => s.gestureEdit)
+  const endGesture = useProjectStore((s) => s.endGesture)
+  const asset = project.assets.find((candidate) => candidate.id === shot.assetId)
+  const spriteUrl =
+    asset && asset.sprite.state === 'ready' ? mediaUrl(project.id, asset.id, 'sprite') : ''
+  const fields: Array<{
+    key: LookKey
+    label: string
+    min: number
+    max: number
+    step: number
+    format: (value: number) => string
+  }> = [
+    {
+      key: 'exposure',
+      label: 'Exposure',
+      min: LOOK_RANGES.exposure[0],
+      max: LOOK_RANGES.exposure[1],
+      step: 0.01,
+      format: signedPct,
+    },
+    {
+      key: 'contrast',
+      label: 'Contrast',
+      min: LOOK_RANGES.contrast[0],
+      max: LOOK_RANGES.contrast[1],
+      step: 0.01,
+      format: signedPct,
+    },
+    {
+      key: 'saturation',
+      label: 'Saturation',
+      min: LOOK_RANGES.saturation[0],
+      max: LOOK_RANGES.saturation[1],
+      step: 0.01,
+      format: signedPct,
+    },
+    {
+      key: 'warmth',
+      label: 'Warmth',
+      min: LOOK_RANGES.warmth[0],
+      max: LOOK_RANGES.warmth[1],
+      step: 0.01,
+      format: signedPct,
+    },
+    {
+      key: 'vignette',
+      label: 'Vignette',
+      min: LOOK_RANGES.vignette[0],
+      max: LOOK_RANGES.vignette[1],
+      step: 0.01,
+      format: (value) => `${Math.round(value * 100)}%`,
+    },
+  ]
+
+  return (
+    <>
+      <div className="sec">
+        <div className="sec-title">
+          Presets{' '}
+          <button
+            type="button"
+            className="btn-quiet btn-sm"
+            onClick={() => resetLook(shot.id, scope)}
+          >
+            Reset
+          </button>
+        </div>
+        {/* biome-ignore lint/a11y/useSemanticElements: button strip styled as a preset rail */}
+        <div className="preset-strip" role="group" aria-label="Look presets">
+          {LOOK_PRESETS.map((preset) => {
+            const on = shot.look.preset === preset.name
+            const thumbStyle: CSSProperties = spriteUrl
+              ? {
+                  backgroundImage: `url("${spriteUrl}")`,
+                  backgroundSize: '1000% 100%',
+                  backgroundPosition: '0% 50%',
+                  backgroundRepeat: 'no-repeat',
+                  filter: lookCssFilter(preset.values),
+                }
+              : {
+                  background: 'linear-gradient(135deg,#8b6b4a,#d7b78d 48%,#3f4e63)',
+                  filter: lookCssFilter(preset.values),
+                }
+            return (
+              <button
+                key={preset.name}
+                type="button"
+                className={`preset${on ? ' on' : ''}`}
+                aria-pressed={on}
+                title={preset.name}
+                onClick={() => setLookPreset(shot.id, preset.name, scope)}
+              >
+                <span className="preset-thumb" style={thumbStyle} />
+                <span className="preset-name">{preset.name}</span>
+              </button>
+            )
+          })}
+        </div>
+        {/* biome-ignore lint/a11y/useSemanticElements: button group styled as a segmented control */}
+        <div className="seg" role="group" aria-label="Apply look to">
+          <button
+            type="button"
+            className={scope === 'shot' ? 'on' : ''}
+            aria-pressed={scope === 'shot'}
+            onClick={() => setScope('shot')}
+          >
+            This shot
+          </button>
+          <button
+            type="button"
+            className={scope === 'all' ? 'on' : ''}
+            aria-pressed={scope === 'all'}
+            onClick={() => setScope('all')}
+          >
+            All shots
+          </button>
+        </div>
+      </div>
+      <div className="sec">
+        <div className="sec-title">Fine tune</div>
+        {fields.map((field) => (
+          <RangeControl
+            key={field.key}
+            label={field.label}
+            value={shot.look[field.key]}
+            min={field.min}
+            max={field.max}
+            step={field.step}
+            display={field.format(shot.look[field.key])}
+            onChange={(value) => setLookValue(shot.id, field.key, value, scope)}
+            onGestureStart={() => beginGesture(`Look: ${field.label}`)}
+            onGesture={(value) => {
+              gestureEdit((draft) => applyLookValueDraft(draft, shot.id, field.key, value, scope))
+            }}
+            onGestureEnd={endGesture}
+          />
+        ))}
+        <p className="sec-note">
+          Applying to <strong>{scope === 'all' ? 'all shots' : 'this shot'}</strong>. Current look:{' '}
+          <strong>{shot.look.preset}</strong>. Hold <kbd>\</kbd> or the button above the frame to
+          see the original.
+        </p>
+      </div>
+    </>
+  )
+}
+
+function SoundControls({ project, showOriginal }: { project: Project; showOriginal: boolean }) {
+  const setOriginalVolume = useProjectStore((s) => s.setOriginalVolume)
+  const setMusicVolume = useProjectStore((s) => s.setMusicVolume)
+  const setDucking = useProjectStore((s) => s.setDucking)
+  const setNormalize = useProjectStore((s) => s.setNormalize)
+  const beginGesture = useProjectStore((s) => s.beginGesture)
+  const gestureEdit = useProjectStore((s) => s.gestureEdit)
+  const endGesture = useProjectStore((s) => s.endGesture)
+
+  return (
+    <>
+      {showOriginal ? (
+        <div className="sec">
+          <div className="sec-title">This shot</div>
+          <RangeControl
+            label="Original volume"
+            value={project.sound.originalVolume}
+            display={`${Math.round(project.sound.originalVolume * 100)}%`}
+            onChange={setOriginalVolume}
+            onGestureStart={() => beginGesture('Original volume')}
+            onGesture={(value) => {
+              gestureEdit((draft) => {
+                draft.sound.originalVolume = round3(clamp(value, 0, 1))
+              })
+            }}
+            onGestureEnd={endGesture}
+          />
+        </div>
+      ) : null}
+      <div className="sec">
+        <div className="sec-title">Music</div>
+        <RangeControl
+          label="Music volume"
+          value={project.music?.volume ?? 0}
+          display={project.music ? `${Math.round(project.music.volume * 100)}%` : 'No music'}
+          disabled={!project.music}
+          onChange={setMusicVolume}
+          onGestureStart={() => beginGesture('Music volume')}
+          onGesture={(value) => {
+            gestureEdit((draft) => {
+              if (draft.music) draft.music.volume = round3(clamp(value, 0, 1))
+            })
+          }}
+          onGestureEnd={endGesture}
+        />
+        {!project.music ? (
+          <p className="sec-note">Add an audio clip from the media shelf to set a music level.</p>
+        ) : null}
+      </div>
+      <div className="sec">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={project.sound.ducking}
+            onChange={(event) => setDucking(event.target.checked)}
+          />
+          <span>
+            Lower music under voices
+            <small>The music dips by a fixed 40% in preview while a shot with audio plays.</small>
+          </span>
+        </label>
+        <label className="check" style={{ marginTop: 12 }}>
+          <input
+            type="checkbox"
+            checked={project.sound.normalize}
+            onChange={(event) => setNormalize(event.target.checked)}
+          />
+          <span>
+            Match loudness
+            <small>Turns every part up or down to the same comfortable level.</small>
+          </span>
+        </label>
+        <p className="sec-note">
+          Preview ducking is approximate; the exported file uses real sidechain compression.
         </p>
       </div>
     </>
@@ -378,93 +707,9 @@ function ShotInspector({ project, shot }: { project: Project; shot: Shot }) {
           </>
         ) : null}
 
-        {tab === 'look' ? (
-          <>
-            <div className="sec">
-              <div className="sec-title">Preset</div>
-              <div className="look-chip-row">
-                {LOOK_PRESETS.map((preset) => (
-                  <span
-                    key={preset.name}
-                    className={`look-chip${preset.name === shot.look.preset ? ' on' : ''}`}
-                  >
-                    {preset.name}
-                  </span>
-                ))}
-              </div>
-              <p className="sec-note">
-                Look presets and fine-tuning arrive in M7. This shot is on{' '}
-                <strong>{shot.look.preset}</strong>.
-              </p>
-            </div>
-            <div className="sec">
-              <div className="sec-title">Current grade</div>
-              <div className="trim-readout">
-                <div className="trim-cell">
-                  <div className="k">Exposure</div>
-                  <div className="v">{signedPct(shot.look.exposure)}</div>
-                </div>
-                <div className="trim-cell">
-                  <div className="k">Contrast</div>
-                  <div className="v">{signedPct(shot.look.contrast)}</div>
-                </div>
-                <div className="trim-cell">
-                  <div className="k">Saturation</div>
-                  <div className="v">{signedPct(shot.look.saturation)}</div>
-                </div>
-                <div className="trim-cell">
-                  <div className="k">Warmth</div>
-                  <div className="v">{signedPct(shot.look.warmth)}</div>
-                </div>
-                <div className="trim-cell">
-                  <div className="k">Vignette</div>
-                  <div className="v">{Math.round(shot.look.vignette * 100)}%</div>
-                </div>
-              </div>
-            </div>
-          </>
-        ) : null}
+        {tab === 'look' ? <LookControls project={project} shot={shot} /> : null}
 
-        {tab === 'sound' ? (
-          <>
-            <div className="sec">
-              <div className="sec-title">This shot</div>
-              <DisabledSlider
-                label="Original volume"
-                value={project.sound.originalVolume}
-                display={`${Math.round(project.sound.originalVolume * 100)}%`}
-              />
-            </div>
-            <div className="sec">
-              <div className="sec-title">Music</div>
-              <DisabledSlider
-                label="Music volume"
-                value={project.music?.volume ?? 0}
-                display={project.music ? `${Math.round(project.music.volume * 100)}%` : 'No music'}
-              />
-            </div>
-            <div className="sec">
-              <label className="check">
-                <input type="checkbox" checked={project.sound.ducking} disabled readOnly />
-                <span>
-                  Lower music under voices
-                  <small>The music dips on its own whenever someone is speaking.</small>
-                </span>
-              </label>
-              <label className="check" style={{ marginTop: 12 }}>
-                <input type="checkbox" checked={project.sound.normalize} disabled readOnly />
-                <span>
-                  Match loudness
-                  <small>Turns every part up or down to the same comfortable level.</small>
-                </span>
-              </label>
-              <p className="sec-note">
-                Sound controls arrive in M7. Preview dips music by a fixed 40% while a shot with
-                audio plays; export uses real sidechain ducking.
-              </p>
-            </div>
-          </>
-        ) : null}
+        {tab === 'sound' ? <SoundControls project={project} showOriginal /> : null}
       </div>
     </>
   )
@@ -609,6 +854,7 @@ function AssetInspector({ project, asset }: { project: Project; asset: Asset }) 
 function MusicInspector({ project }: { project: Project }) {
   const select = useEditorStore((s) => s.select)
   const clearMusic = useProjectStore((s) => s.clearMusic)
+  const undo = useProjectStore((s) => s.undo)
   if (!project.music) return null
   const asset = project.assets.find((candidate) => candidate.id === project.music?.assetId)
   return (
@@ -618,21 +864,10 @@ function MusicInspector({ project }: { project: Project }) {
         <div className="insp-title">{asset?.name ?? 'Missing audio'}</div>
       </div>
       <div className="insp-body">
-        <div className="sec">
-          <div className="trim-readout">
-            <div className="trim-cell">
-              <div className="k">Volume</div>
-              <div className="v">{Math.round(project.music.volume * 100)}%</div>
-            </div>
-            <div className="trim-cell">
-              <div className="k">Source</div>
-              <div className="v">{asset ? fmtTC(asset.duration) : '—'}</div>
-            </div>
-          </div>
-          <p className="sec-note">
-            Music is trimmed to the length of your cut. Volume, ducking and fades arrive in M7.
-          </p>
-        </div>
+        <SoundControls project={project} showOriginal={false} />
+        <p className="sec-note">
+          Music is trimmed to the length of your cut — change the cut and the music follows.
+        </p>
         <div className="sec">
           <button
             type="button"
@@ -640,7 +875,10 @@ function MusicInspector({ project }: { project: Project }) {
             onClick={() => {
               clearMusic()
               select(null)
-              pushToast('Music removed')
+              pushToast('Music removed', {
+                actionLabel: 'Undo',
+                onAction: () => undo(),
+              })
             }}
           >
             Remove music
@@ -652,8 +890,18 @@ function MusicInspector({ project }: { project: Project }) {
 }
 
 function TextInspector({ project }: { project: Project }) {
-  if (!project.text) return null
   const text = project.text
+  const select = useEditorStore((s) => s.select)
+  const removeText = useProjectStore((s) => s.removeText)
+  const setTextStyle = useProjectStore((s) => s.setTextStyle)
+  const setTextSize = useProjectStore((s) => s.setTextSize)
+  const setTextColor = useProjectStore((s) => s.setTextColor)
+  const beginGesture = useProjectStore((s) => s.beginGesture)
+  const gestureEdit = useProjectStore((s) => s.gestureEdit)
+  const endGesture = useProjectStore((s) => s.endGesture)
+  const undo = useProjectStore((s) => s.undo)
+  if (!text) return null
+
   return (
     <>
       <div className="insp-head">
@@ -662,6 +910,83 @@ function TextInspector({ project }: { project: Project }) {
       </div>
       <div className="insp-body">
         <div className="sec">
+          <div className="sec-title">Words</div>
+          <textarea
+            className="text-input"
+            rows={2}
+            maxLength={200}
+            value={text.text}
+            aria-label="Text content"
+            onFocus={() => beginGesture('Edited text')}
+            onBlur={endGesture}
+            onChange={(event) => {
+              const value = event.target.value.slice(0, 200)
+              gestureEdit((draft) => {
+                if (draft.text) draft.text.text = value
+              })
+            }}
+          />
+        </div>
+        <div className="sec">
+          <div className="sec-title">Style</div>
+          {/* biome-ignore lint/a11y/useSemanticElements: button group styled as a segmented control */}
+          <div className="seg" role="group" aria-label="Text style">
+            {TEXT_STYLE_IDS.map((style) => (
+              <button
+                key={style}
+                type="button"
+                className={text.style === style ? 'on' : ''}
+                aria-pressed={text.style === style}
+                onClick={() => setTextStyle(style)}
+              >
+                {style}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="sec">
+          <RangeControl
+            label="Size"
+            value={text.size}
+            min={10}
+            max={200}
+            step={1}
+            display={`${text.size} px`}
+            onChange={setTextSize}
+            onGestureStart={() => beginGesture('Text size')}
+            onGesture={(value) => {
+              const next = Math.round(clamp(value, 10, 200))
+              gestureEdit((draft) => {
+                if (draft.text) draft.text.size = next
+              })
+            }}
+            onGestureEnd={endGesture}
+          />
+          <div className="field" style={{ marginTop: 10 }}>
+            <div className="field-top">
+              <span className="field-label">Color</span>
+              <span className="field-val">{text.color}</span>
+            </div>
+            <div className="swatches">
+              {TEXT_COLORS.map((color) => {
+                const on = text.color.toUpperCase() === color.toUpperCase()
+                return (
+                  <button
+                    key={color}
+                    type="button"
+                    className={`swatch${on ? ' on' : ''}`}
+                    style={{ background: color }}
+                    aria-label={`Text color ${color}`}
+                    aria-pressed={on}
+                    onClick={() => setTextColor(color)}
+                  />
+                )
+              })}
+            </div>
+          </div>
+        </div>
+        <div className="sec">
+          <div className="sec-title">On screen</div>
           <div className="trim-readout">
             <div className="trim-cell">
               <div className="k">From</div>
@@ -671,25 +996,105 @@ function TextInspector({ project }: { project: Project }) {
               <div className="k">To</div>
               <div className="v">{fmtTC(text.end)}</div>
             </div>
-            <div className="trim-cell">
-              <div className="k">Style</div>
-              <div className="v">{text.style}</div>
-            </div>
-            <div className="trim-cell">
-              <div className="k">Size</div>
-              <div className="v">{text.size}</div>
-            </div>
           </div>
-          <p className="sec-note">Text editing and dragging on the frame arrive in M7.</p>
+          <p className="sec-note">
+            Drag the words on the frame to place them — arrow keys nudge by 1% (Shift 5%). The T1
+            block shows when they appear.
+          </p>
+        </div>
+        <div className="sec">
+          <button
+            type="button"
+            className="btn-danger btn-block"
+            onClick={() => {
+              removeText()
+              select(null)
+              pushToast('Text removed', { actionLabel: 'Undo', onAction: () => undo() })
+            }}
+          >
+            Remove text
+          </button>
         </div>
       </div>
     </>
   )
 }
 
+function CaptionRow({
+  index,
+  cue,
+  onRemove,
+}: {
+  index: number
+  cue: { start: number; end: number; text: string }
+  onRemove: () => void
+}) {
+  const [draft, setDraft] = useState(cue.text)
+  const focused = useRef(false)
+  const beginGesture = useProjectStore((s) => s.beginGesture)
+  const gestureEdit = useProjectStore((s) => s.gestureEdit)
+  const endGesture = useProjectStore((s) => s.endGesture)
+
+  useEffect(() => {
+    if (!focused.current) setDraft(cue.text)
+  }, [cue.text])
+
+  return (
+    <div className="cue-row">
+      <div className="cue-row-head">
+        <span className="cue-time">
+          {fmtTC(cue.start)} – {fmtTC(cue.end)}
+        </span>
+        <button
+          type="button"
+          className="cue-remove"
+          aria-label={`Remove caption ${index + 1}`}
+          title="Remove this caption line"
+          onClick={onRemove}
+        >
+          ×
+        </button>
+      </div>
+      <input
+        className="text-input"
+        value={draft}
+        maxLength={300}
+        aria-label={`Caption ${index + 1}`}
+        onFocus={() => {
+          focused.current = true
+          beginGesture(`Edited caption ${index + 1}`)
+        }}
+        onBlur={() => {
+          focused.current = false
+          endGesture()
+          if (!draft.trim()) setDraft(cue.text)
+        }}
+        onChange={(event) => {
+          const value = event.target.value
+          setDraft(value)
+          if (!value.trim()) return
+          gestureEdit((project) => {
+            const target = project.captions?.cues[index]
+            if (target) target.text = value.replace(/\s+/g, ' ').trim().slice(0, 300)
+          })
+        }}
+      />
+    </div>
+  )
+}
+
 function CaptionsInspector({ project }: { project: Project }) {
-  if (!project.captions) return null
   const captions = project.captions
+  const select = useEditorStore((s) => s.select)
+  const setCaptionStyle = useProjectStore((s) => s.setCaptionStyle)
+  const removeCaptionCue = useProjectStore((s) => s.removeCaptionCue)
+  const clearCaptions = useProjectStore((s) => s.clearCaptions)
+  const undo = useProjectStore((s) => s.undo)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [importing, setImporting] = useState(false)
+  if (!captions) return null
+  const style: TextStyleId = captions.style
+
   return (
     <>
       <div className="insp-head">
@@ -698,17 +1103,86 @@ function CaptionsInspector({ project }: { project: Project }) {
       </div>
       <div className="insp-body">
         <div className="sec">
-          <div className="trim-readout">
-            <div className="trim-cell">
-              <div className="k">Style</div>
-              <div className="v">{captions.style}</div>
-            </div>
-            <div className="trim-cell">
-              <div className="k">Lines</div>
-              <div className="v">{captions.cues.length}</div>
-            </div>
+          <div className="sec-title">Caption style</div>
+          {/* biome-ignore lint/a11y/useSemanticElements: button grid styled as a caption style chooser */}
+          <div className="cap-styles" role="group" aria-label="Caption styles">
+            {TEXT_STYLE_IDS.map((id) => {
+              const on = style === id
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className={`preset${on ? ' on' : ''}`}
+                  aria-pressed={on}
+                  onClick={() => setCaptionStyle(id)}
+                >
+                  <span className="preset-thumb cap-prev" data-style={id}>
+                    <span>Aa</span>
+                  </span>
+                  <span className="preset-name">{id}</span>
+                </button>
+              )
+            })}
           </div>
-          <p className="sec-note">Editing cues and importing SRT or VTT files arrive in M7.</p>
+        </div>
+        <div className="sec">
+          <div className="sec-title">Lines</div>
+          {captions.cues.length === 0 ? (
+            <p className="sec-note">No lines yet — import an .srt or .vtt file below.</p>
+          ) : (
+            captions.cues.map((cue, index) => (
+              <CaptionRow
+                key={`${cue.start}-${cue.end}`}
+                index={index}
+                cue={cue}
+                onRemove={() => removeCaptionCue(index)}
+              />
+            ))
+          )}
+        </div>
+        <div className="sec">
+          <div className="btn-row">
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              disabled={importing}
+              onClick={() => fileRef.current?.click()}
+            >
+              {importing ? 'Importing…' : 'Import captions'}
+            </button>
+            <button
+              type="button"
+              className="btn-danger btn-sm"
+              onClick={() => {
+                clearCaptions()
+                select(null)
+                pushToast('Captions cleared', {
+                  actionLabel: 'Undo',
+                  onAction: () => undo(),
+                })
+              }}
+            >
+              Clear captions
+            </button>
+          </div>
+          <input
+            ref={fileRef}
+            className="visually-hidden"
+            type="file"
+            accept=".srt,.vtt,text/vtt,application/x-subrip"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (!file) return
+              setImporting(true)
+              void importCaptionFile(file).finally(() => setImporting(false))
+            }}
+          />
+          <p className="sec-note">
+            SRT and VTT files are read on this computer and clamped to the cut.
+          </p>
         </div>
       </div>
     </>

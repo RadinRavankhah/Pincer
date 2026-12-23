@@ -1,8 +1,17 @@
 import { clamp, frameSize, layout, RATIOS, shotAtTime } from '@roughcut/shared'
-import { type CSSProperties, type DragEvent, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type CSSProperties,
+  type DragEvent,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { mediaUrl } from '../lib/api'
 import { startCompare, stopCompare } from '../lib/playback'
 import {
+  getActivePlayer,
   PlayerController,
   type PlayerStatus,
   setActivePlayer,
@@ -13,6 +22,7 @@ import { useEditorStore } from '../stores/editor'
 import { useProjectStore } from '../stores/project'
 import { useSystemStore } from '../stores/system'
 import { ChevronIcon } from './icons'
+import { RatioMenu } from './RatioMenu'
 import { Transport } from './Transport'
 
 const ACCEPT =
@@ -46,11 +56,13 @@ export function Viewer() {
   const textOverlayRef = useRef<HTMLDivElement>(null)
   const captionSpanRef = useRef<HTMLSpanElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const ratioButtonRef = useRef<HTMLButtonElement>(null)
   const controllerRef = useRef<PlayerController | null>(null)
   const projectRef = useRef<typeof project>(null)
   const [dragOver, setDragOver] = useState(false)
   const [videoReady, setVideoReady] = useState(false)
   const [playerStatus, setPlayerStatus] = useState<PlayerStatus>({ state: 'idle', message: '' })
+  const [ratioMenuOpen, setRatioMenuOpen] = useState(false)
   const stage = useStageSize(stageRef)
 
   // One controller per mounted editor; it owns the pooled elements and master clock.
@@ -190,6 +202,58 @@ export function Viewer() {
       ? `${playerStatus.message} · transitions & ducking approximate — export is exact`
       : playerStatus.message || 'Preparing preview…'
 
+  function startTextDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return
+    const store = useProjectStore.getState()
+    const current = store.project?.text
+    const frame = frameRef.current
+    if (!current || !frame) return
+    event.preventDefault()
+    event.stopPropagation()
+    useEditorStore.getState().select({ kind: 'text' })
+    const player = getActivePlayer()
+    if (player?.isPlaying) player.pause()
+    const rect = frame.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return
+    const startX = event.clientX
+    const startY = event.clientY
+    const originX = current.x
+    const originY = current.y
+    store.beginGesture('Moved text overlay')
+    function move(pointerEvent: PointerEvent) {
+      useProjectStore.getState().gestureEdit((draft) => {
+        if (!draft.text) return
+        draft.text.x =
+          Math.round(
+            clamp(originX + (pointerEvent.clientX - startX) / rect.width, 0.08, 0.92) * 1000,
+          ) / 1000
+        draft.text.y =
+          Math.round(
+            clamp(originY + (pointerEvent.clientY - startY) / rect.height, 0.08, 0.92) * 1000,
+          ) / 1000
+      })
+    }
+    function finish() {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', finish)
+      window.removeEventListener('pointercancel', finish)
+      useProjectStore.getState().endGesture()
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', finish)
+    window.addEventListener('pointercancel', finish)
+  }
+
+  function nudgeText(dx: number, dy: number) {
+    if (!project?.text) return
+    useProjectStore
+      .getState()
+      .setTextPosition(
+        clamp(project.text.x + dx, 0.08, 0.92),
+        clamp(project.text.y + dy, 0.08, 0.92),
+      )
+  }
+
   function openPicker() {
     inputRef.current?.click()
   }
@@ -222,8 +286,11 @@ export function Viewer() {
           <button
             type="button"
             className="ratio-chip"
-            disabled
-            title={`Project canvas: ${canvasPixels.width}×${canvasPixels.height} — switching shape arrives in M7`}
+            ref={ratioButtonRef}
+            aria-haspopup="dialog"
+            aria-expanded={ratioMenuOpen}
+            title={`Project canvas: ${canvasPixels.width}×${canvasPixels.height} — click to change`}
+            onClick={() => setRatioMenuOpen((open) => !open)}
           >
             <span
               className="ratio-glyph"
@@ -233,6 +300,9 @@ export function Viewer() {
             <span>{project.canvas.ratio}</span>
             <ChevronIcon />
           </button>
+          {ratioMenuOpen && ratioButtonRef.current ? (
+            <RatioMenu anchor={ratioButtonRef.current} onClose={() => setRatioMenuOpen(false)} />
+          ) : null}
           {hasShots ? (
             <button
               type="button"
@@ -286,11 +356,27 @@ export function Viewer() {
               <div className="player-vignette" aria-hidden="true" />
               <div className="player-veil" aria-hidden="true" />
               {text ? (
+                // biome-ignore lint/a11y/useSemanticElements: draggable overlay with arrow-key nudging; a button would break inline positioning
                 <div
                   className="overlay-text"
                   ref={textOverlayRef}
                   data-style={text.style}
                   hidden={!showText}
+                  role="button"
+                  tabIndex={showText ? 0 : -1}
+                  aria-label="Text overlay — drag or use arrow keys to move"
+                  title="Drag or use arrow keys to move the text (Shift moves faster)"
+                  onPointerDown={startTextDrag}
+                  onKeyDown={(event) => {
+                    const step = event.shiftKey ? 0.05 : 0.01
+                    if (event.key === 'ArrowLeft') nudgeText(-step, 0)
+                    else if (event.key === 'ArrowRight') nudgeText(step, 0)
+                    else if (event.key === 'ArrowUp') nudgeText(0, -step)
+                    else if (event.key === 'ArrowDown') nudgeText(0, step)
+                    else return
+                    event.preventDefault()
+                    event.stopPropagation()
+                  }}
                   style={{
                     left: `${text.x * 100}%`,
                     top: `${text.y * 100}%`,
