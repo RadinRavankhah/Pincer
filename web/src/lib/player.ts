@@ -215,6 +215,7 @@ export class PlayerController {
   pause(): void {
     if (!this.playing) return
     this.stopClock()
+    this.reconcile(true)
     this.options.onPlaying?.(false)
     this.emit()
   }
