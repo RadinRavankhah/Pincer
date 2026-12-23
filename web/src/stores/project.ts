@@ -1,9 +1,18 @@
 import {
   type Asset,
+  type CaptionCue,
+  clamp,
+  LOOK_PRESETS,
+  LOOK_RANGES,
+  type LookValues,
+  layout,
   MIN_SHOT_SOURCE,
   makeLook,
   newId,
   type Project,
+  presetMatches,
+  RATIO_IDS,
+  type RatioId,
   removeShotFromProject,
   reorderShot as reorderShotOperation,
   type Shot,
@@ -11,13 +20,19 @@ import {
   setShotTransition,
   shotAtTime,
   splitShotAt,
+  TEXT_STYLE_IDS,
+  type TextStyleId,
   type TransitionId,
   transitionDef,
   trimShotAt,
   trimShot as trimShotOperation,
 } from '@roughcut/shared'
 import { create } from 'zustand'
+import { fitCuesToCut } from '../lib/captions'
 import { mergeAssetJobs, userContentFingerprint } from '../lib/sync'
+
+export type LookKey = keyof LookValues
+export type LookScope = 'shot' | 'all'
 
 export type SaveState = 'saved' | 'saving' | 'error'
 
@@ -74,6 +89,26 @@ interface ProjectStoreState {
   setTransition(shotId: string, transition: TransitionId | null): boolean
   setMusic(asset: Asset): boolean
   clearMusic(): void
+  setRatio(ratio: RatioId): boolean
+  setLookPreset(shotId: string, preset: string, scope: LookScope): boolean
+  setLookValue(shotId: string, key: LookKey, value: number, scope: LookScope): boolean
+  resetLook(shotId: string, scope: LookScope): boolean
+  setOriginalVolume(volume: number): boolean
+  setMusicVolume(volume: number): boolean
+  setDucking(enabled: boolean): boolean
+  setNormalize(enabled: boolean): boolean
+  addText(time: number): boolean
+  setTextContent(text: string): boolean
+  setTextStyle(style: TextStyleId): boolean
+  setTextSize(size: number): boolean
+  setTextColor(color: string): boolean
+  setTextPosition(x: number, y: number): boolean
+  removeText(): boolean
+  importCaptions(cues: readonly CaptionCue[], style?: TextStyleId): boolean
+  setCaptionStyle(style: TextStyleId): boolean
+  setCaptionText(index: number, text: string): boolean
+  removeCaptionCue(index: number): boolean
+  clearCaptions(): boolean
   adoptServer(server: Project): void
   applySnapshot(server: Project, options?: { force?: boolean }): SnapshotOutcome
   markSaving(): void
@@ -380,6 +415,281 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     get().edit((draft) => {
       draft.music = null
     }, 'Removed music')
+  },
+
+  setRatio(ratio) {
+    const current = get().project
+    if (!current || !RATIO_IDS.includes(ratio) || current.canvas.ratio === ratio) return false
+    get().edit((draft) => {
+      draft.canvas.ratio = ratio
+      draft.canvas.ratioChanged = ratio !== '16:9'
+    }, `Canvas: ${ratio}`)
+    return true
+  },
+
+  setLookPreset(shotId, preset, scope) {
+    const presetDef = LOOK_PRESETS.find((candidate) => candidate.name === preset)
+    const current = get().project
+    if (!presetDef || !current) return false
+    let changed = false
+    get().edit(
+      (draft) => {
+        const targets =
+          scope === 'all' ? draft.shots : draft.shots.filter((shot) => shot.id === shotId)
+        for (const shot of targets) {
+          const next = { preset: presetDef.name, ...makeLook(presetDef.name) }
+          if (JSON.stringify(shot.look) !== JSON.stringify(next)) {
+            shot.look = next
+            changed = true
+          }
+        }
+      },
+      scope === 'all' ? `Look: ${presetDef.name} (all shots)` : `Look: ${presetDef.name}`,
+    )
+    return changed
+  },
+
+  setLookValue(shotId, key, value, scope) {
+    const current = get().project
+    if (!current || !Number.isFinite(value)) return false
+    const [minimum, maximum] = LOOK_RANGES[key]
+    const nextValue = Math.round(clamp(value, minimum, maximum) * 1000) / 1000
+    let changed = false
+    const labels: Record<LookKey, string> = {
+      exposure: 'Exposure',
+      contrast: 'Contrast',
+      saturation: 'Saturation',
+      warmth: 'Warmth',
+      vignette: 'Vignette',
+    }
+    get().edit(
+      (draft) => {
+        const targets =
+          scope === 'all' ? draft.shots : draft.shots.filter((shot) => shot.id === shotId)
+        for (const shot of targets) {
+          if (shot.look[key] === nextValue) continue
+          const next: LookValues = { ...shot.look, [key]: nextValue }
+          const preset = presetMatches(next)
+          shot.look = {
+            preset,
+            exposure: next.exposure,
+            contrast: next.contrast,
+            saturation: next.saturation,
+            warmth: next.warmth,
+            vignette: next.vignette,
+          }
+          changed = true
+        }
+      },
+      scope === 'all' ? `Look: ${labels[key]} (all shots)` : `Look: ${labels[key]}`,
+    )
+    return changed
+  },
+
+  resetLook(shotId, scope) {
+    return get().setLookPreset(shotId, 'Original', scope)
+  },
+
+  setOriginalVolume(volume) {
+    if (!Number.isFinite(volume)) return false
+    const next = Math.round(clamp(volume, 0, 1) * 1000) / 1000
+    if (get().project?.sound.originalVolume === next) return false
+    get().edit(
+      (draft) => {
+        draft.sound.originalVolume = next
+      },
+      `Original volume: ${Math.round(next * 100)}%`,
+    )
+    return true
+  },
+
+  setMusicVolume(volume) {
+    const current = get().project
+    if (!current?.music || !Number.isFinite(volume)) return false
+    const next = Math.round(clamp(volume, 0, 1) * 1000) / 1000
+    if (current.music.volume === next) return false
+    get().edit(
+      (draft) => {
+        if (draft.music) draft.music.volume = next
+      },
+      `Music volume: ${Math.round(next * 100)}%`,
+    )
+    return true
+  },
+
+  setDucking(enabled) {
+    const current = get().project
+    if (!current || current.sound.ducking === enabled) return false
+    get().edit(
+      (draft) => {
+        draft.sound.ducking = enabled
+      },
+      enabled ? 'Ducking on' : 'Ducking off',
+    )
+    return true
+  },
+
+  setNormalize(enabled) {
+    const current = get().project
+    if (!current || current.sound.normalize === enabled) return false
+    get().edit(
+      (draft) => {
+        draft.sound.normalize = enabled
+      },
+      enabled ? 'Loudness match on' : 'Loudness match off',
+    )
+    return true
+  },
+
+  addText(time) {
+    const current = get().project
+    if (!current || current.shots.length === 0) return false
+    const total = layout(current).total
+    if (total <= 0) return false
+    const start = Math.round(clamp(time, 0, Math.max(0, total - 0.5)) * 1000) / 1000
+    const end = Math.round(Math.min(total, start + 5) * 1000) / 1000
+    get().edit((draft) => {
+      draft.text = {
+        text: 'Your words here',
+        style: 'Clean',
+        size: 46,
+        color: '#F2ECDF',
+        x: 0.5,
+        y: 0.76,
+        start,
+        end: end > start ? end : total,
+      }
+    }, 'Added text overlay')
+    return true
+  },
+
+  setTextContent(text) {
+    const current = get().project
+    if (!current?.text) return false
+    const next = text.slice(0, 200)
+    if (current.text.text === next) return false
+    get().edit((draft) => {
+      if (draft.text) draft.text.text = next
+    }, 'Edited text')
+    return true
+  },
+
+  setTextStyle(style) {
+    const current = get().project
+    if (!current?.text || !TEXT_STYLE_IDS.includes(style) || current.text.style === style) {
+      return false
+    }
+    get().edit((draft) => {
+      if (draft.text) draft.text.style = style
+    }, `Text style: ${style}`)
+    return true
+  },
+
+  setTextSize(size) {
+    const current = get().project
+    if (!current?.text || !Number.isFinite(size)) return false
+    const next = Math.round(clamp(size, 10, 200))
+    if (current.text.size === next) return false
+    get().edit((draft) => {
+      if (draft.text) draft.text.size = next
+    }, `Text size: ${next}`)
+    return true
+  },
+
+  setTextColor(color) {
+    const current = get().project
+    if (!current?.text || !/^#[0-9a-fA-F]{6}$/.test(color)) return false
+    const next = color.toUpperCase()
+    if (current.text.color === next) return false
+    get().edit((draft) => {
+      if (draft.text) draft.text.color = next
+    }, 'Text color')
+    return true
+  },
+
+  setTextPosition(x, y) {
+    const current = get().project
+    if (!current?.text || !Number.isFinite(x) || !Number.isFinite(y)) return false
+    const nextX = Math.round(clamp(x, 0.08, 0.92) * 1000) / 1000
+    const nextY = Math.round(clamp(y, 0.08, 0.92) * 1000) / 1000
+    if (current.text.x === nextX && current.text.y === nextY) return false
+    get().edit((draft) => {
+      if (draft.text) {
+        draft.text.x = nextX
+        draft.text.y = nextY
+      }
+    }, 'Moved text overlay')
+    return true
+  },
+
+  removeText() {
+    if (!get().project?.text) return false
+    get().edit((draft) => {
+      draft.text = null
+    }, 'Removed text overlay')
+    return true
+  },
+
+  importCaptions(cues, style) {
+    const current = get().project
+    if (!current) return false
+    const total = layout(current).total
+    const fitted = fitCuesToCut(cues, total)
+    if (fitted.length === 0) return false
+    const nextStyle =
+      style && TEXT_STYLE_IDS.includes(style) ? style : (current.captions?.style ?? 'Clean')
+    const next = { style: nextStyle, cues: fitted }
+    if (JSON.stringify(current.captions) === JSON.stringify(next)) return false
+    get().edit((draft) => {
+      draft.captions = next
+    }, 'Imported captions')
+    return true
+  },
+
+  setCaptionStyle(style) {
+    const current = get().project
+    if (!current?.captions || !TEXT_STYLE_IDS.includes(style) || current.captions.style === style) {
+      return false
+    }
+    get().edit((draft) => {
+      if (draft.captions) draft.captions.style = style
+    }, `Caption style: ${style}`)
+    return true
+  },
+
+  setCaptionText(index, text) {
+    const current = get().project
+    const cue = current?.captions?.cues[index]
+    if (!cue) return false
+    const next = text.replace(/\s+/g, ' ').trim().slice(0, 300)
+    if (!next || cue.text === next) return false
+    get().edit(
+      (draft) => {
+        const target = draft.captions?.cues[index]
+        if (target) target.text = next
+      },
+      `Edited caption ${index + 1}`,
+    )
+    return true
+  },
+
+  removeCaptionCue(index) {
+    const current = get().project
+    if (!current?.captions || !current.captions.cues[index]) return false
+    get().edit((draft) => {
+      if (!draft.captions) return
+      draft.captions.cues.splice(index, 1)
+      if (draft.captions.cues.length === 0) draft.captions = null
+    }, 'Removed caption line')
+    return true
+  },
+
+  clearCaptions() {
+    if (!get().project?.captions) return false
+    get().edit((draft) => {
+      draft.captions = null
+    }, 'Cleared captions')
+    return true
   },
 
   adoptServer(server) {
