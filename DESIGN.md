@@ -120,12 +120,14 @@ Three-zone shell, one screen, no page scroll.
 
 ## 7. Accessibility
 
-- Full keyboard map (`Space`, `S`, `I`, `O`, `[`, `]`, `←/→`, `\`, `Delete`, `Ctrl/⌘ Z`, `Shift Ctrl/⌘ Z`, `F`, `?`, `Esc`), documented in the `?` card.
+- Full keyboard map (`Space`, `S`, `I`, `O`, `[`, `]`, `←/→`, `\`, `Delete`, `Ctrl/⌘ Z`, `Shift Ctrl/⌘ Z`, `Ctrl/⌘ E`, `F`, `?`, `Esc`), documented in the `?` card.
 - 2px **cobalt** `:focus-visible` ring with 2px offset on everything interactive; clip blocks, chips, text blocks and music blocks are focusable and operable by Enter/Space.
+- Focus management: the Export sheet focuses the selected format card on open, treats format cards as a labeled `radiogroup` with roving `tabIndex` and Arrow/Home/End selection, moves focus to the Done/Back action on completion/error, and returns focus to the top-bar Export trigger on close/cancel/`Esc`; popovers return focus to their trigger on close/`Esc`.
 - Every state has a non-colour cue: text labels, checkmarks, icons, borders, radio dots.
-- Sliders are native range inputs with labels and formatted value text; progress exposes `role="progressbar"` + `aria-valuenow`.
+- Sliders are native range inputs with labels and formatted value text; progress exposes `role="progressbar"` + `aria-valuenow`; export failures use `role="alert"` and boot/picker errors stay announced.
+- One `<main>` landmark wraps the editor workspace (library, stage/timeline, inspector); the Export sheet is a labeled complementary aside, and an ErrorBoundary recovery screen catches interface errors with a Reload action.
 - Measured contrast on light chrome: ink on panel ~15:1, secondary ~9.6:1, mute ~5.8:1; cobalt on panel ~6.2:1; white on cobalt ~6.8:1; brick danger ~5.8:1. Stage content is light-on-dark (note `rgba(236,233,226,.68)` on `#111214`).
-- Target sizes: 30–32px controls, 38–40px in sheets; 22px timeline chips are the floor (they sit in a 74px lane).
+- Target sizes: 30–32px controls, 38–40px in sheets; timeline transition chips are up to 22px on normal cuts and scale down (min 6px) with clip density so 100-clip cuts remain draggable; trim grips use 22% of clip width (max 12px, min 2px), keeping the clip centre draggable at fit and comfortable when zoomed.
 - `prefers-reduced-motion` respected; live caption region is `aria-live="off"` so playback doesn't spam screen readers.
 
 ## 8. Deliberately out of v1

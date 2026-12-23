@@ -1,10 +1,10 @@
 # Roughcut — Build Plan & Scaffold Spec
 
-> **Status:** 🟢 BUILDING — **M0–M8 done** (scaffold, shared core, server foundation, assets/media services, web shell & lifecycle, timeline editing + history, preview player, wired inspector + captions import, export sheet + under the hood). Next: **M9** (hardening + Playwright e2e).
+> **Status:** ✅ **M0–M9 done** — v1 build complete (scaffold, shared core, server foundation, assets/media services, web shell & lifecycle, timeline editing + history, preview player, wired inspector + captions import, export + under the hood, Playwright e2e + accessibility/error/performance hardening). Remaining items are the v1.1 backlog and noted follow-ups.
 > **Last updated:** 2026-12-24
 > **Decided stack:** React + TypeScript + Vite (web) · Node + TypeScript + Fastify (local server) · pnpm workspace
 > **Design source of truth:** [`DESIGN.md`](../DESIGN.md) — **Paper Studio** tokens (light paper chrome + ink + cobalt + dark neutral monitor) + the clickable prototype (now `prototype/index.html` = `styles.css` + `themes/paper-studio.css`, plus `scenes.js` / `app.js`; variant entries archived in `prototype/` as `index-warm.html`, `index-blue-hour.html`, `index-pine.html`)
-> **Next action:** say **"continue"** → I build M9 (Playwright end-to-end + accessibility/performance hardening and final doc sync).
+> **Next action:** v1 is complete and verified (`pnpm check`, `pnpm test`, `pnpm build`, `pnpm e2e`, `pnpm smoke:ffmpeg`). Optional next: pick from the v1.1 backlog (§11) or revisit the noted follow-ups.
 
 ---
 
@@ -25,7 +25,7 @@
 | **M6** preview player (pooled videos, proxy/full, cut swaps, crossfade/transition styles, look CSS, overlays, music ducking, transport/fullscreen) | ✅ done — browser-verified real playback; 256 tests / 29 files green |
 | **M7** inspector wired + caption import (ratio switch, look/sound/text/caption panels, draggable text, SRT/VTT) | ✅ done — browser-verified on prod fixture; 267 tests / 31 files green |
 | **M8** export & under the hood (export sheet, job slot, SSE progress/logs, cancel, done + reveal, bundled Onest TTF, Under the hood) | ✅ done — real 3-shot MP4 + fast copy + cancel browser/ffprobe verified; 283 tests / 35 files green; all 5 ffmpeg smoke cases pass |
-| **M9** hardening + Playwright e2e | ⬜ next |
+| **M9** hardening + Playwright e2e (error boundary, focus return, radiogroup keys, dense-timeline grips, perf budgets, 6 Playwright specs) | ✅ done — `pnpm e2e` **6/6** on system Chrome against an isolated prod server; 284 Vitest tests / 35 files; 138.9 fps 100-clip drag, editor ready 45 ms, zero React tick renders |
 | Open follow-ups from M3 | ✅ bundled Onest SemiBold TTF + OFL in `server/assets/fonts/` (copied to job dir as `font.ttf`; smoke uses it) — all `pnpm smoke:ffmpeg` cases pass. ⬜ `ffmpeg`/`ffprobe` binaries still come from PATH (`FFMPEG_PATH`/`FFPROBE_PATH` override); bundling static binaries was deferred by the project owner (question skipped → default: keep PATH) |
 | v1.1 backlog | ⬜ parked (section 11) |
 
@@ -59,7 +59,7 @@ If you don't object to any of these, just say "begin" — they're all one-line c
 ### In v1
 
 - **Projects** — create / open / rename / delete; folder-backed; atomic autosave; project picker; first-run screen.
-- **Import** — drag-drop or picker; `mp4, mov, mkv, webm` video, `mp3, wav, m4a, aac` audio, `jpg/png` images (images later in M9 if time); streamed copy into `media/`, ffprobe metadata, clear error if unreadable.
+- **Import** — drag-drop or picker; `mp4, mov, mkv, webm` video, `mp3, wav, m4a, aac` audio, `jpg/png` images are probed for metadata; full still-image editing stays out of v1; streamed copy into `media/`, ffprobe metadata, clear error if unreadable.
 - **Media services (background, serial)** — 720p preview proxy, timeline filmstrip sprite, waveform peaks.
 - **Timeline** — shots (select, drag-trim edges, reorder, split at playhead, ripple delete, speed), music, text block, caption cues; zoom + fit; ruler ticks; playhead scrub; keyboard map.
 - **Preview** — proxy playback per shot, CSS-filter look, DOM text overlay (draggable), caption overlay, vignette, crossfade/fade transitions, hold-to-compare, draft/full, mute/volume transport, frame-step, cut-to-cut jump.
@@ -146,7 +146,7 @@ Roughcut/
 │     ├─ time.ts · naming.ts · styles.ts · ids.ts · version.ts · ffmpeg/types.ts
 │     └─ index.ts
 │  └─ test/                   time · naming · looks · layout · frames · project · reasons · captions · command · snapshots
-├─ scripts/                   dev.mjs (server + Vite) · smoke-ffmpeg.ts (real ffmpeg) · e2e.mjs (M9)
+├─ scripts/                   dev.mjs (server + Vite) · smoke-ffmpeg.ts (real ffmpeg) · e2e.mjs + playwright.config.mjs + e2e/*.spec.mjs
 ├─ package.json · pnpm-workspace.yaml · tsconfig.base.json · biome.json · .npmrc · .gitignore · README.md
 ```
 
@@ -467,6 +467,23 @@ Errors are always JSON: `{ error: "<code>", message?: string }`, plus `issues` o
   - **Estimates:** `exportMath.ts` exports `exportResolution()` (true `frameSize` per ratio/preset, MP3 label, GIF 12 fps label), `exportSizeMb()` (static prototype factor), `exportEstimate()` (fast path `total×0.12+1.2`; otherwise prototype effort formula using encode reasons and per-preset time factor), `formatEstimateSeconds()`; tests in `web/test/exportMath.test.ts` (4 incl. store preset). **Deliberate limit:** estimates use fixed prototype factors, not yet calibrated from the last real export; UI labels them approximate.
 - **Verification at M8 (#):** `pnpm check`, `pnpm build`, **283 tests / 35 files** (137 shared, 98 server, 48 web; 11/16/8 test files), `pnpm smoke:ffmpeg` **5/5 pass**. Browser (isolated prod fixture, persisted 9:16/text/captions/look/music): Under the hood showed the 12-line real command, 680 px wide, Copy toast; export sheet listed all re-encode reasons and 4 format cards; picking MP4 720p updated summary 720×1280/cost 4 s and saved `export.presetId`; real export finished with `m6-smoke.mp4` (**702 KB**, ffprobe h264 720×1280 + aac, 3.90 s), done path + Show in folder; unique naming verified through -4; second 1080p export `-2`; **cancel test** observed monotonic 0→9% frame 11 speed 0.82× ETA 4 s, clicked Cancel export → config + toast, exports stayed at four files, `.cache/exports` empty; trim-only fixture showed fast row, source-size canvas, exported in **0.15 s** (`fast-fixture.mp4`, ffprobe 640×360, 1.21 s), second fast export labeled `Source resolution`; `Ctrl+E` opened and `Esc` closed sheet. Progress bug found/fixed from raw stdout (`frame=9/out_time=3.85`, `N/A` mid blocks).
 
+### 7.11 M9 as built (hardening + Playwright e2e)
+
+- **E2E harness (`scripts/e2e.mjs`, `scripts/playwright.config.mjs`, `scripts/e2e/`):** `pnpm e2e` builds the prod web app, generates 3 fixture files with real ffmpeg (`sample-a.mp4` 3 s, `sample-b.mp4` 2 s, `music.m4a` 4 s), starts `server/src/index.ts --prod --no-open` on isolated `ROUGHCUT_PROJECTS_DIR` / APPDATA / XDG config and port 5191, launches the installed Chrome/Edge via Playwright (`@playwright/test` devDependency, no browser download, `E2E_BROWSER_PATH` override), then kills the process tree and removes temp dirs. `E2E_GREP` filters specs through config (no shell-quoted regex). Specs (JS, linted by Biome; serial, 1 worker, 1440×900):
+  1. `01-empty-errors`: empty picker copy, disabled Export/Under-the-hood + empty Viewer on an empty project, missing-media start error toast (`400`), then a corrupt source failing inside ffmpeg → error view with message, non-empty stderr tail, Back to options / Try again, back to config; only the expected HTTP 400 console entry tolerated.
+  2. `02-happy`: create project in UI → import 2 videos + music → add shots/music → Look Warm film → drag right trim → Add text + Tape → Export 1080p → done path + ffprobe assert (h264 1920×1080 + aac, duration within 0.15 s of doc total) → Done/picker/reopen persists clips, music, text, look dot, doc.
+  3. `03-fast`: trim-only project shows fast row / `Source size · stream copy` / Fast export, done meta `Source resolution`; ffprobe confirms 640×360 source kept (not 1920×1080) and duration/copy matches.
+  4. `04-cancel`: 5 shots + look → 15 s 1080p export → Cancel export while progress is visible → config + toast, no files in `exports/`.
+  5. `05-a11y`: selected format radio receives focus; Arrow keys move selection/focus through 1080p→720p→mp3→720p; Esc closes and returns focus to `#export-trigger`; Under-the-hood opens, focuses inside, Esc closes and returns focus to `.hood-btn`; in-page audit finds no unnamed interactive controls, duplicate IDs, unlabeled inputs or missing `img alt`; one `<main>`, Export aside labeled.
+  6. `06-perf`: API-seeds a 100-shot project (real media file copied, docs via PUT); project open → editor ready budget <1500 ms, 5× project GET median <300 ms; drag first clip across ≥42 pointer steps while sampling rAF (**138.9 fps** measured, ≥50 asserted), clip order changes, 1 autosave PUT within ~1 s; playback wait then 600 ms shows zero editor/timeline/viewer React renders (test-only `window.__roughcutPerf` counters via `lib/perf.ts`); no console errors.
+- **Bugs the e2e pass caught and fixed:**
+  - **Viewer player never started for a brand-new project:** the controller effect ran once while there were 0 shots (no `<video>` refs) and never re-ran after adding the first clip. Effect now keys on shot presence, so preview and playback start immediately.
+  - **Popover focus return:** passive cleanup ran after focus fell to `<body>`; Popover now keeps `onClose` in a ref, depends only on `anchor`, and always returns focus to a connected anchor.
+  - **Dense timeline clips couldn’t be dragged:** fixed-width trim grips and invisible transition “+” chips covered tiny 100-clip blocks. Trim grips are now `22%` width (max 12 px, min 2 px) and gap chips scale with neighboring clip density, so the center stays draggable at fit while zoom still gives comfortable grips.
+  - **Autosave rejected after add-text on a trimmed cut:** `addText` rounded `end` up to 3 decimals, overshooting the fractional total by ~0.0005 s; end is now floored and clamped, with a Vitest regression for a 6.8095 s cut.
+- **Accessibility/error hardening:** `ErrorBoundary` recovery screen for interface errors with Reload; `<main class="workspace">` landmark; Export format cards in a labeled `radiogroup` with roving `tabIndex` and Arrow/Home/End selection + focus; selected-card focus on open; Done/Error action focus; focus return to the Export trigger on close/cancel/Esc; error-state body is `role="alert"`; Under-the-hood focus return; boot/picker error copy remains announced.
+- **Docs/tests:** Vitest **284 tests / 35 files** (new `inspectorActions` fractional-text test); Playwright **6 specs**; `pnpm e2e` runs in ~31 s on this machine after a ~2 s build. `test-results/` + `playwright-report/` ignored. Deliberate limits: e2e uses installed branded Chrome/Edge (not a downloaded Playwright Chromium) and real-time FPS budgets are machine-dependent (asserted at ≥50, measured ~139 headless here).
+
 ---
 
 ## 8. Milestones
@@ -484,9 +501,9 @@ Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, an
 | **M6** ✅ | Preview player | L | `PlayerController`: pooled video playback, proxy use, cut swaps, transitions (2-pool), look CSS + vignette, text/caption overlays, music + approximated ducking, hold-to-compare, draft/full, transport, frame-step, cut-jump | **✅ done** — 256 tests / 29 files (pure frame/transition/ducking/media-pick + web history/action tests); browser-verified on isolated prod fixture: 2 videos + music play, poster yields, crossfade uses both slots (incoming opacity 0.23→0.67), 2× source at playbackRate 2, Draft proxy vs Full original, hold-to-compare strips/restores look + vignette by pointer and `\`, captions/text follow the clock, Space play/pause, fullscreen enter/exit, reload preserves cut. Preview approximation is labeled; controls remain M7 |
 | **M7** ✅ | Inspector wired + captions import | M | Trim/Speed/Look/Sound/Text/Captions/Project panels; text drag on frame; SRT/VTT import → cues; caption style tiles; ratio switch | **✅ done** — 267 tests / 31 files; browser-verified on isolated prod fixture: ratio chip/grid switch (saved ratioChanged), look presets + scope + fine-tune with live filter, sound sliders/checkboxes with live music volume, Add/edit/style/size/color/drag text, 5-cue SRT import → edit/style/remove cues, history labels, reload persistence; vertical text scaling/Tape color parity with export fixed |
 | **M8** ✅ | Export & under the hood | M | Export sheet states; estimates; fast path + hint; job start via API; SSE progress/cancel/log; done state with real file + reveal; command popover from shared builder | **✅ done** — 283 tests / 35 files; real 3-shot MP4 720×1280 verified by ffprobe, MP3/GIF, unique names, cancel removed partial; fast copy stays source 640×360 in 0.15 s browser / 320×180 service test; all 5 ffmpeg smoke cases pass with bundled Onest TTF; browser-verified export sheet, SSE progress, cancel, Under the hood + copy. Estimates use static prototype factors (calibration is a known follow-up) |
-| **M9** | Hardening & polish | M | Playwright smoke (import → trim → look → text → export → ffprobe assert); empty/error states; a11y pass; performance pass; README run docs; final DESIGN.md sync | `pnpm e2e` green on Windows; 100-shot project drags ≥ 50 fps; no console errors on the happy path |
+| **M9** ✅ | Hardening & polish | M | Playwright smoke (import → trim → look → text → export → ffprobe assert); empty/error states; a11y pass; performance pass; README run docs; final DESIGN.md sync | **✅ done** — `pnpm e2e` **6/6 green in 31 s** on Windows (system Chrome, isolated project dir/auth): 01 empty/missing-media/corrupt-export errors, 02 create+import+trim+look+text+export 1080p+ffprobe+reopen, 03 fast copy source resolution, 04 cancel writes nothing, 05 keyboard/focus/a11y audit, 06 100-clip drag **138.9 fps**, editor ready **45 ms**, project GET median **25.9 ms**, **1** autosave PUT, **zero** editor/timeline/viewer renders on playhead ticks; no console errors on happy path. Unit suite 284 tests / 35 files |
 
-**Ordering note:** M0–M8 are done (backend, editor shell, timeline editing + history, preview player, wired inspector + captions import, export + under the hood). Next up is M9 hardening + Playwright e2e.
+**Ordering note:** M0–M9 are complete — v1 is built, smoke-verified with real ffmpeg, and covered by the Playwright suite. Remaining items are documented follow-ups and the v1.1 backlog.
 
 ---
 
@@ -496,7 +513,7 @@ Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, an
 - **Server integration (Vitest + real ffmpeg):** routes against a temp `projectsDir`; fixtures generated on the fly with `ffmpeg -f lavfi -i testsrc2=… -f lavfi -i sine=…` (no binary media committed); proxy/sprite/waveform/export jobs; 409 rev conflict; 401/403 security cases; cancel.
 - **E2E (Playwright, Chromium):** one smoke path — create project → import fixture → trim → look → add text → export 1080p → assert the file with ffprobe (duration within 0.15 s, video + audio streams present) → reopen project and confirm it persisted. Plus a fast-path export and a cancel case.
 - **Performance budgets:** editor interactive < 1.5 s after load; project load < 300 ms; playhead tick causes zero React commits; 100 clips + drag ≥ 50 fps; no autosave write more than twice a second.
-- **Gates:** `pnpm check` (Biome + `tsc -b`) and `pnpm test` must pass at every milestone; `pnpm e2e` at M9. Current suite: **283 tests / 35 files** (137 shared incl. editing invariants, 98 server stores/routes/ffmpeg/assets/exports, 48 web history/gesture/action/pointer/player/parser/inspector/export). Web UI flows were verified in a real browser at M4–M8 (Playwright lands in M9).
+- **Gates:** `pnpm check` (Biome + `tsc -b`) and `pnpm test` must pass at every milestone; `pnpm e2e` at M9. Current suite: **284 Vitest tests / 35 files** (137 shared incl. editing invariants, 98 server stores/routes/ffmpeg/assets/exports, 49 web history/gesture/action/pointer/player/parser/inspector/export) plus **6 Playwright specs** in `scripts/e2e/` (`pnpm e2e`). `pnpm e2e` builds, generates ffmpeg fixtures, starts an isolated production server, launches installed Chrome/Edge (`E2E_BROWSER_PATH` override), and tears down.
 
 ---
 
@@ -504,7 +521,7 @@ Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, an
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Preview differs from export (transitions, ducking) | Trust | Shared builder is the only source of truth; parity gaps listed in UI; M9 checklist; optional server-rendered "final preview" in v1.1 |
+| Preview differs from export (transitions, ducking) | Trust | Shared builder is the only source of truth; parity gaps listed in UI; parity checked by e2e export + ffprobe; optional server-rendered "final preview" in v1.1 |
 | Browser can't decode imported codec (HEVC, ProRes) | Can't preview | Proxy pipeline normalizes to H.264/AAC; before proxy is ready, show skeleton; import message explains |
 | xfade + acrossfade frame/timing drift | A/V sync | One `layout()`; builder normalizes fps/size/pix_fmt before chaining; export verified with ffprobe in tests |
 | Large uploads / disk pressure | Crashes, full disk | Streamed multipart to disk, size cap, free-space check before export, never buffer in RAM |
@@ -512,7 +529,7 @@ Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, an
 | Port already in use | App won't start | Pick next free port; single-instance lock re-opens existing instance |
 | Windows quirks (paths, kill tree, open folder) | Dev friction | `path`/`fileURLToPath` everywhere, arg arrays not shell strings, `taskkill /T /F`, test on Windows first (dev machine is Windows) |
 | ffmpeg binary missing / licensing | Can't export / legal | Pinned `ffmpeg-static`; `FFMPEG_PATH` override; health check surfaces version; NOTICE file + GPL note before distribution |
-| Timeline UI slows at many clips | "Feels cheap" | Ruler ticks memoized, CSS transforms for playhead, `React.memo` blocks, no per-frame React state; budget test in M9 |
+| Timeline UI slows at many clips | "Feels cheap" | Imperative playhead/timecode DOM updates (zero React renders on ticks), CSS transforms; dense clips get adaptive trim grips/gap chips; M9 e2e budgets: 100-clip drag 138.9 fps, editor ready 45 ms, 1 autosave PUT |
 | Autosave races (two tabs, slow writes) | Lost edits | Server `rev` + 409 + reload toast; flush before export; atomic writes |
 | Scope creep (Whisper, multi-track) | Never ships | Explicit non-goals (section 2); v1.1 backlog (section 11) |
 

@@ -3,11 +3,11 @@
 A local, beginner-friendly video cutter built on ffmpeg — no accounts, no cloud, no timeline anxiety.
 **Design locked: Paper Studio** — warm paper chrome, ink type, one cobalt accent, and the footage sitting in a dark neutral monitor.
 
-This repo is in the build phase: **M0–M8 are done** — scaffold, shared core, server foundation, assets/media services, the web editor shell, real timeline editing with undo/redo + history, the pooled preview player, the wired inspector with look/sound/text/caption controls, draggable text and SRT/VTT import, and local ffmpeg export with live SSE progress, cancel, done/reveal and Under the hood. Hardening + Playwright e2e (M9) are next.
+**M0–M9 are done — v1 is built and verified.** It includes the shared core, local server and media pipeline, paper-themed editor, real timeline editing with history, pooled preview player, wired inspector (ratio/look/sound/text/captions + draggable text + SRT/VTT), and local ffmpeg export with live SSE progress, cancel, done/reveal and Under the hood. M9 added a Playwright end-to-end suite, accessibility/error hardening and performance budgets.
 
 ## Quickstart
 
-Needs **Node ≥ 22**, **pnpm 12**, and **ffmpeg + ffprobe** on PATH (override with `FFMPEG_PATH` / `FFPROBE_PATH`). Importing clips and building proxies/sprites/waveforms call the system binaries today; bundling ffmpeg/ffprobe and the Onest font is an open follow-up (see Status).
+Needs **Node ≥ 22**, **pnpm 12**, and **ffmpeg + ffprobe** on PATH (override with `FFMPEG_PATH` / `FFPROBE_PATH`). The Onest SemiBold TTF + OFL is bundled for exports; the ffmpeg/ffprobe binaries still come from PATH. `pnpm e2e` additionally needs installed Chrome or Edge (set `E2E_BROWSER_PATH` to override) — it launches that browser through Playwright without downloading a browser.
 
 ```bash
 pnpm install
@@ -20,9 +20,9 @@ pnpm dev        # Fastify API on :5178 + Vite on http://localhost:5173
 | `pnpm build` | typecheck, then build the web app into `web/dist` |
 | `pnpm start` | production mode: serve `web/dist` + API, open the browser with `?token=` |
 | `pnpm check` | Biome + TypeScript across `shared`, `server`, `web`, `scripts` |
-| `pnpm test` | Vitest: 283 tests — shared core (schema, layout, editing invariants, looks, command builder + snapshots), server (stores, routes, security, ffmpeg runner, real-ffmpeg builders + asset pipeline + export job/cancel/fast path), and web stores/history/gestures/timeline/player math/caption parser/inspector actions/export estimates |
+| `pnpm test` | Vitest: 284 tests — shared core (schema, layout, editing invariants, looks, command builder + snapshots), server (stores, routes, security, ffmpeg runner, real-ffmpeg builders + asset pipeline + export job/cancel/fast path), and web stores/history/gestures/timeline/player math/caption parser/inspector actions/export estimates |
 | `pnpm smoke:ffmpeg` | runs the builder's exact args through real system ffmpeg on generated clips (all 5 cases pass; text/GIF jobs use the bundled Onest font) |
-| `pnpm e2e` | placeholder until M9 |
+| `pnpm e2e` | builds the prod web app, generates ffmpeg fixtures, starts an isolated production server, and runs 6 Playwright specs in installed Chrome/Edge (empty/error states, happy import→trim→look→text→1080p export→ffprobe→reopen, fast copy, cancel, keyboard/a11y audit, 100-clip perf budgets). Uses isolated temp projects/config; ~31 s here. `E2E_GREP` filters specs; `E2E_BROWSER_PATH` picks a browser |
 
 ## Repo map
 
@@ -39,7 +39,7 @@ web/        @roughcut/web — React 19 + Vite 7 + Zustand; Paper Studio shell po
             export sheet (format cards, estimates, fast hint, live SSE progress/log, cancel, done/reveal, Under the hood)
 prototype/  locked clickable design prototype (open prototype/index.html) + archived theme variants
 docs/       BUILD_PLAN.md (contract + milestones), hero screenshots
-scripts/    dev launcher, real-ffmpeg smoke test, e2e placeholder
+scripts/    dev launcher · real-ffmpeg smoke test · e2e.mjs runner · playwright.config.mjs · e2e/*.spec.mjs
 DESIGN.md   Paper Studio design system (tokens, type, layout, components, motion, a11y)
 ```
 
@@ -65,8 +65,8 @@ The design system is in [DESIGN.md](DESIGN.md). The design reference itself is [
 - ✅ **M6** preview player — framework-free `PlayerController` with two pooled videos + music audio, rAF master clock, proxy/full source selection with fallbacks, cut swaps and preload, CSS look filters + vignette, crossfade/fade/slide/whip/zoom transition approximations, DOM text/caption overlays on the clock, approximated 40% ducking, hold-to-compare (`\`/button), Space play/pause, fullscreen, live transport timecode and cut jumps; 256 tests green, browser-verified on the prod build
 - ✅ **M7** inspector wired + captions import — canvas ratio switch from frame chip and Project grid, 9 look presets + fine-tune sliders with This shot / All shots scope, live original/music volume + ducking/normalize controls, add/edit/style/size/color text + drag/arrow-nudge on frame, SRT/VTT parser (5-cue fixture imports cleanly) with clamped non-overlapping cues, caption style tiles + cue editing/removal, history labels and reload persistence; 267 tests green, browser-verified on the prod build
 - ✅ **M8** export + under the hood — single-slot ffmpeg export job (saved doc required, unique `exports/<slug>[-N].<ext>`, staged job dir), real progress parsed from `-progress pipe:1` (video uses monotonic frame/fps; audio out_time; logs throttled), SSE snapshot/reconnect/error/cancel, cancel kills process tree + removes partial; browser-verified export sheet with format cards/estimates/re-encode reasons/fast row, 720×1280 MP4 3.90 s 702 KB (ffprobe), unique names through -4, cancel leaves no file, 0.15 s fast stream copy at source 640×360, done path + Show in folder, Under the hood 680 px + Copy, `Ctrl/⌘E`, bundled Onest TTF (all 5 `pnpm smoke:ffmpeg` pass); 283 tests / 35 files green
-- ⬜ **M9** hardening + Playwright e2e
+- ✅ **M9** hardening + Playwright e2e — **6/6 specs green** in installed Chrome against an isolated prod server: empty/missing-media/corrupt-source error states, full happy path with ffprobe 1080p assertion + reopen persistence, fast copy at source resolution, cancel writing nothing, keyboard/focus/radiogroup + semantic audit, and a 100-shot project (editor ready 45 ms, project GET median 25.9 ms, **138.9 fps** drag, 1 autosave PUT, zero React renders during playhead ticks, no console errors). Fixed e2e-exposed bugs: viewer controller not initializing when the first clip is added, popover focus return, dense-timeline grip/gap overlap, and fractional add-text end rounding; added an ErrorBoundary, main landmark and focus management. Unit suite 284 tests / 35 files.
 
-**Open items carried forward:** `ffmpeg`/`ffprobe` binaries still come from PATH (`FFMPEG_PATH`/`FFPROBE_PATH` override) — bundling static binaries was deferred (decision skipped, default PATH kept). Export size/time estimates use static prototype factors, not yet calibrated from real exports. Bundled Onest font covers the Latin subset (223 glyphs); text/captions in other scripts need a wider font.
+**Open items carried forward:** `ffmpeg`/`ffprobe` binaries still come from PATH (`FFMPEG_PATH`/`FFPROBE_PATH` override) — bundling static binaries was deferred (decision skipped, default PATH kept). Export size/time estimates use static prototype factors, not yet calibrated from real exports. Bundled Onest font covers the Latin subset (223 glyphs); text/captions in other scripts need a wider font. E2E uses installed branded Chrome/Edge rather than a downloaded Playwright Chromium; FPS budgets are measured headless and asserted at ≥50.
 
 Progress is tracked in the tables at the top of [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
