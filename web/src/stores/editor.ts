@@ -19,6 +19,7 @@ interface EditorState {
   playheadSec: number
   playing: boolean
   comparing: boolean
+  exportOpen: boolean
   uploadingName: string | null
   uploadingIndex: number
   uploadingTotal: number
@@ -29,6 +30,7 @@ interface EditorState {
   setPlayhead(seconds: number): void
   setPlaying(playing: boolean): void
   setComparing(comparing: boolean): void
+  setExportOpen(exportOpen: boolean): void
   setUploading(state: { name: string | null; index?: number; total?: number }): void
   reset(): void
 }
@@ -42,6 +44,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
     playheadSec: 0,
     playing: false,
     comparing: false,
+    exportOpen: false,
     uploadingName: null as string | null,
     uploadingIndex: 0,
     uploadingTotal: 0,
@@ -70,6 +73,9 @@ export const useEditorStore = create<EditorState>((set, get) => {
     },
     setComparing(comparing) {
       set({ comparing })
+    },
+    setExportOpen(exportOpen) {
+      set({ exportOpen })
     },
     setUploading({ name, index = 0, total = 0 }) {
       set({ uploadingName: name, uploadingIndex: index, uploadingTotal: total })

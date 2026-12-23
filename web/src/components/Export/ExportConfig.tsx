@@ -1,0 +1,143 @@
+import { EXPORT_PRESETS, type ExportPresetId, fmtTC, type Project } from '@roughcut/shared'
+import type { RefObject } from 'react'
+import { exportEstimate, exportSizeMb, formatEstimateSeconds } from '../../lib/exportMath'
+
+interface ExportConfigProps {
+  project: Project
+  total: number
+  starting: boolean
+  onPick: (presetId: ExportPresetId) => void
+  onStart: () => void
+  onClose: () => void
+  firstCardRef: RefObject<HTMLButtonElement | null>
+}
+
+export function ExportConfig({
+  project,
+  total,
+  starting,
+  onPick,
+  onStart,
+  onClose,
+  firstCardRef,
+}: ExportConfigProps) {
+  const selected = project.export.presetId
+  const estimate = exportEstimate(project, total, selected)
+  const fast = estimate.fast
+  const reasons = estimate.reasons
+
+  return (
+    <>
+      <div className="ex-head">
+        <div>
+          <h2>Export</h2>
+          <p>One file. Saved in the project’s exports folder.</p>
+        </div>
+        <button type="button" className="icon-btn" aria-label="Close export" onClick={onClose}>
+          ×
+        </button>
+      </div>
+      <div className="ex-body">
+        <div className="ex-label">Format</div>
+        {EXPORT_PRESETS.map((preset, index) => {
+          const on = preset.id === selected
+          return (
+            // biome-ignore lint/a11y/useSemanticElements: format card is a styled radio button as prototyped
+            <button
+              key={preset.id}
+              ref={index === 0 ? firstCardRef : undefined}
+              type="button"
+              className={`ex-card${on ? ' on' : ''}`}
+              role="radio"
+              aria-checked={on}
+              disabled={starting}
+              onClick={() => onPick(preset.id)}
+            >
+              <span className="radio" aria-hidden="true" />
+              <span className="ex-card-main">
+                <span className="ex-card-title">{preset.title}</span>
+                <span className="ex-card-sub">{preset.sub}</span>
+              </span>
+              <span className="ex-card-meta">{exportSizeMb(total, preset.id)} MB</span>
+            </button>
+          )
+        })}
+
+        {fast ? (
+          <div className="fast-row eligible">
+            <span className="check" style={{ pointerEvents: 'none' }}>
+              <input type="checkbox" checked disabled aria-label="Fast export on" readOnly />
+            </span>
+            <div>
+              <div style={{ font: '600 12.5px var(--font)', color: 'var(--paper)' }}>
+                Fast export — trims without re-encoding
+              </div>
+              <div className="sec-note" style={{ marginTop: 2 }}>
+                Nothing but cuts? Then the picture is never re-compressed. Same quality, a fraction
+                of the time. Cuts snap to the nearest keyframe.
+              </div>
+            </div>
+          </div>
+        ) : reasons.length > 0 ? (
+          <div className="fast-row">
+            <div>
+              <div style={{ font: '500 12.5px var(--font)', color: 'var(--paper-dim)' }}>
+                Re-encoding needed for:
+              </div>
+              <ul className="fast-reasons">
+                {reasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        ) : (
+          <div className="fast-row">
+            <div className="sec-note" style={{ margin: 0 }}>
+              Trims only — choose <strong style={{ color: 'var(--paper)' }}>MP4 · 1080p</strong> to
+              skip re-encoding.
+            </div>
+          </div>
+        )}
+
+        <div className="ex-summary">
+          <div className="ex-row">
+            <span>Length</span>
+            <span className="v">{fmtTC(total)}</span>
+          </div>
+          <div className="ex-row">
+            <span>Canvas</span>
+            <span className="v">{estimate.resolution}</span>
+          </div>
+          <div className="ex-row">
+            <span>Time estimate</span>
+            <span className={`v${fast ? ' tape' : ''}`}>
+              {fast ? 'about ' : ''}
+              {formatEstimateSeconds(estimate.seconds)}
+            </span>
+          </div>
+          <div className="ex-row">
+            <span>File size</span>
+            <span className="v">≈ {estimate.sizeMb} MB</span>
+          </div>
+        </div>
+        <p className="sec-note">
+          Runs on this computer with ffmpeg. Nothing is uploaded. Estimates are approximate; the
+          final file size and time depend on your footage.
+        </p>
+      </div>
+      <div className="ex-foot">
+        <button
+          type="button"
+          className="btn-primary"
+          disabled={starting || project.shots.length === 0}
+          onClick={onStart}
+        >
+          {starting
+            ? 'Starting…'
+            : `${fast ? 'Fast export' : 'Export'} · ${formatEstimateSeconds(estimate.seconds)}`}
+        </button>
+      </div>
+    </>
+  )
+}

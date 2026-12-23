@@ -15,11 +15,13 @@ import {
   toggleFullscreen,
   togglePlayback,
 } from '../lib/playback'
+import { getActivePlayer } from '../lib/player'
 import { refreshProjectFromServer } from '../lib/projectActions'
 import { hasPendingMedia } from '../lib/sync'
 import { useEditorStore } from '../stores/editor'
 import { useProjectStore } from '../stores/project'
 import { useUiStore } from '../stores/ui'
+import { ExportSheet } from './Export/ExportSheet'
 import { Inspector } from './Inspector'
 import { Library } from './Library'
 import { ShortcutsModal } from './ShortcutsModal'
@@ -87,9 +89,22 @@ export function Editor() {
       const ui = useUiStore.getState()
       if (event.key === 'Escape') {
         if (ui.shortcutsOpen) ui.setShortcutsOpen(false)
-        else useEditorStore.getState().select(null)
+        else if (useEditorStore.getState().exportOpen) {
+          useEditorStore.getState().setExportOpen(false)
+        } else useEditorStore.getState().select(null)
         return
       }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'e') {
+        event.preventDefault()
+        const state = useEditorStore.getState()
+        if (!state.exportOpen && (useProjectStore.getState().project?.shots.length ?? 0) > 0) {
+          const player = getActivePlayer()
+          if (player?.isPlaying) player.pause()
+          state.setExportOpen(true)
+        }
+        return
+      }
+      if (useEditorStore.getState().exportOpen) return
       if (isTypingTarget(event.target)) return
 
       const projectStore = useProjectStore.getState()
@@ -207,6 +222,7 @@ export function Editor() {
         <Inspector />
       </div>
       <StatusBar />
+      <ExportSheet />
       {shortcutsOpen ? <ShortcutsModal /> : null}
     </div>
   )

@@ -1,4 +1,4 @@
-import type { Asset, Project } from '@roughcut/shared'
+import type { Asset, ExportPresetId, Project } from '@roughcut/shared'
 
 export interface HealthResponse {
   ok: true
@@ -180,5 +180,69 @@ export async function getWaveformPeaks(
 export function mediaUrl(projectId: string, assetId: string, kind: AssetMediaKind): string {
   const token = readToken()
   const base = `/api/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}/${kind}`
+  return token ? `${base}?token=${encodeURIComponent(token)}` : base
+}
+
+export interface ExportProgressInfo {
+  pct: number
+  frame: number
+  fps: number
+  speed: number
+  etaSeconds: number
+  outTime: number
+}
+
+export type ExportStreamEvent =
+  | ({ type: 'progress' } & ExportProgressInfo)
+  | { type: 'log'; line: string }
+  | { type: 'done'; file: string; sizeBytes: number; duration: number }
+  | { type: 'error'; message: string; tail: string }
+  | { type: 'cancelled' }
+
+export interface ExportStatusResponse {
+  jobId: string
+  projectId: string
+  presetId: ExportPresetId
+  state: 'running' | 'done' | 'failed' | 'cancelled'
+  progress: ExportProgressInfo | null
+  createdAt: string
+  finishedAt: string | null
+  file?: string
+  sizeBytes?: number
+  duration?: number
+  error?: string
+  tail?: string
+}
+
+export function startExportJob(
+  projectId: string,
+  presetId: ExportPresetId,
+): Promise<{ jobId: string }> {
+  return apiFetch(
+    `/api/projects/${encodeURIComponent(projectId)}/exports`,
+    jsonBody('POST', { presetId }),
+  )
+}
+
+export function getExportStatus(projectId: string, jobId: string): Promise<ExportStatusResponse> {
+  return apiFetch(
+    `/api/projects/${encodeURIComponent(projectId)}/exports/${encodeURIComponent(jobId)}`,
+  )
+}
+
+export function cancelExportJob(
+  projectId: string,
+  jobId: string,
+): Promise<{ ok: boolean; state: string }> {
+  return apiFetch(
+    `/api/projects/${encodeURIComponent(projectId)}/exports/${encodeURIComponent(jobId)}/cancel`,
+    { method: 'POST' },
+  )
+}
+
+/** EventSource cannot send the auth header; the SSE route accepts ?token= only. */
+export function exportEventsUrl(projectId: string, jobId: string): string {
+  const token = readToken()
+  const base = `/api/projects/${encodeURIComponent(projectId)}/exports/${encodeURIComponent(jobId)}/events`
   return token ? `${base}?token=${encodeURIComponent(token)}` : base
 }

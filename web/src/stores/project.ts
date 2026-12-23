@@ -2,6 +2,8 @@ import {
   type Asset,
   type CaptionCue,
   clamp,
+  type ExportPresetId,
+  exportPreset,
   LOOK_PRESETS,
   LOOK_RANGES,
   type LookValues,
@@ -109,6 +111,7 @@ interface ProjectStoreState {
   setCaptionText(index: number, text: string): boolean
   removeCaptionCue(index: number): boolean
   clearCaptions(): boolean
+  setExportPreset(presetId: ExportPresetId): boolean
   adoptServer(server: Project): void
   applySnapshot(server: Project, options?: { force?: boolean }): SnapshotOutcome
   markSaving(): void
@@ -415,6 +418,21 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     get().edit((draft) => {
       draft.music = null
     }, 'Removed music')
+  },
+
+  setExportPreset(presetId) {
+    const current = get().project
+    if (!current || current.export.presetId === presetId) return false
+    let preset: ReturnType<typeof exportPreset>
+    try {
+      preset = exportPreset(presetId)
+    } catch {
+      return false
+    }
+    get().edit((draft) => {
+      draft.export.presetId = preset.id
+    }, `Export format: ${preset.title} · ${preset.sub}`)
+    return true
   },
 
   setRatio(ratio) {

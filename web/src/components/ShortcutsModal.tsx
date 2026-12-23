@@ -14,6 +14,7 @@ const ROWS: Array<{ keys: string[]; label: string; future?: boolean }> = [
   { keys: ['Space'], label: 'Play / pause' },
   { keys: ['\\'], label: 'Hold to compare with the original look' },
   { keys: ['F'], label: 'Fullscreen viewer' },
+  { keys: ['Ctrl', 'E'], label: 'Open the export sheet' },
 ]
 
 export function ShortcutsModal() {

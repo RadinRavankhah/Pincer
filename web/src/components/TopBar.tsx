@@ -1,4 +1,8 @@
+import { layout } from '@roughcut/shared'
 import { useRef, useState } from 'react'
+import { exportEstimate, formatEstimateSeconds } from '../lib/exportMath'
+import { getActivePlayer } from '../lib/player'
+import { useEditorStore } from '../stores/editor'
 import { useProjectStore } from '../stores/project'
 import { HistoryPopover } from './HistoryPopover'
 import { BrandMark, ChevronIcon, ExportIcon, HistoryIcon, RedoIcon, UndoIcon } from './icons'
@@ -11,6 +15,8 @@ export function TopBar() {
   const currentLabel = useProjectStore((s) => s.currentLabel)
   const undo = useProjectStore((s) => s.undo)
   const redo = useProjectStore((s) => s.redo)
+  const exportOpen = useEditorStore((s) => s.exportOpen)
+  const setExportOpen = useEditorStore((s) => s.setExportOpen)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const historyButtonRef = useRef<HTMLButtonElement>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -18,6 +24,21 @@ export function TopBar() {
   if (!project) return null
 
   const redoLabel = future[future.length - 1]?.label
+  const total = layout(project).total
+  const estimate =
+    project.shots.length > 0 ? exportEstimate(project, total, project.export.presetId) : null
+  const hasShots = project.shots.length > 0
+
+  function toggleExport() {
+    if (!hasShots) return
+    if (exportOpen) {
+      setExportOpen(false)
+      return
+    }
+    const player = getActivePlayer()
+    if (player?.isPlaying) player.pause()
+    setExportOpen(true)
+  }
 
   return (
     <header className="topbar">
@@ -82,7 +103,25 @@ export function TopBar() {
             <RedoIcon />
           </button>
         </div>
-        <button type="button" className="btn-primary" disabled title="Export arrives in M8">
+        <span
+          className="cost"
+          title={
+            estimate
+              ? 'Estimated export time for the current format on this machine'
+              : 'Add a clip to export'
+          }
+        >
+          {estimate ? formatEstimateSeconds(estimate.seconds) : ''}
+        </span>
+        <button
+          type="button"
+          className={`btn-primary${exportOpen ? ' sheet-open' : ''}`}
+          disabled={!hasShots}
+          aria-haspopup="dialog"
+          aria-expanded={exportOpen}
+          title={hasShots ? 'Export your cut as a local file' : 'Add a clip before exporting'}
+          onClick={toggleExport}
+        >
           <ExportIcon />
           Export
         </button>
