@@ -380,8 +380,8 @@ export function Viewer() {
                   style={{
                     left: `${text.x * 100}%`,
                     top: `${text.y * 100}%`,
-                    color: text.color,
-                    fontSize: `${Math.max(9, (text.size * (frameDims.width || 640)) / 1280)}px`,
+                    color: text.style === 'Tape' ? '#FFFFFF' : text.color,
+                    fontSize: `${Math.max(9, (text.size * (frameDims.height || 360)) / 720)}px`,
                   }}
                 >
                   {text.text}
