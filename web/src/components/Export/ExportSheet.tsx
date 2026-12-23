@@ -339,6 +339,8 @@ export function ExportSheet() {
           project={project}
           folder={folder}
           done={done}
+          fast={run?.fast === true}
+          resolution={run?.resolution ?? ''}
           onClose={() => useEditorStore.getState().setExportOpen(false)}
           onReveal={(relativePath) => void handleReveal(relativePath)}
         />

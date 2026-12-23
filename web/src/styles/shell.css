@@ -2501,6 +2501,7 @@ textarea.text-input {
 /* Under the hood */
 .popover.hood {
   width: 680px;
+  max-width: min(680px, calc(100vw - 16px));
   padding: 14px 14px 12px;
 }
 .hood-top {

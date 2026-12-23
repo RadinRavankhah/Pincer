@@ -1,5 +1,4 @@
 import { exportPreset, fmtTC, type Project } from '@roughcut/shared'
-import { exportResolution } from '../../lib/exportMath'
 import { fmtBytes, folderDisplayName, joinDisplayPath, prettyPath } from '../../lib/format'
 import { useSystemStore } from '../../stores/system'
 
@@ -13,11 +12,21 @@ interface ExportDoneProps {
   project: Project
   folder: string | null
   done: ExportDoneData
+  fast: boolean
+  resolution: string
   onClose: () => void
   onReveal: (relativePath: string) => void
 }
 
-export function ExportDone({ project, folder, done, onClose, onReveal }: ExportDoneProps) {
+export function ExportDone({
+  project,
+  folder,
+  done,
+  fast,
+  resolution,
+  onClose,
+  onReveal,
+}: ExportDoneProps) {
   const projectsDir = useSystemStore((s) => s.projectsDir)
   const fileName = done.file.split('/').pop() ?? done.file
   const displayFolder = folderDisplayName(folder, project.name)
@@ -25,7 +34,8 @@ export function ExportDone({ project, folder, done, onClose, onReveal }: ExportD
   const sep = base.includes('\\') ? '\\' : '/'
   const fullPath = `${base}${sep}${done.file.split('/').join(sep)}`
   const preset = exportPreset(project.export.presetId)
-  const meta = `${fmtTC(done.duration)} · ${fmtBytes(done.sizeBytes)} · ${exportResolution(project.canvas.ratio, preset)} · ${preset.title}`
+  const outputLabel = fast ? 'Source resolution' : resolution
+  const meta = `${fmtTC(done.duration)} · ${fmtBytes(done.sizeBytes)} · ${outputLabel} · ${preset.title}`
 
   return (
     <>

@@ -74,7 +74,8 @@ export function ExportConfig({
               </div>
               <div className="sec-note" style={{ marginTop: 2 }}>
                 Nothing but cuts? Then the picture is never re-compressed. Same quality, a fraction
-                of the time. Cuts snap to the nearest keyframe.
+                of the time. Cuts snap to the nearest keyframe and the picture keeps its source
+                resolution.
               </div>
             </div>
           </div>
@@ -107,12 +108,11 @@ export function ExportConfig({
           </div>
           <div className="ex-row">
             <span>Canvas</span>
-            <span className="v">{estimate.resolution}</span>
+            <span className="v">{fast ? 'Source size · stream copy' : estimate.resolution}</span>
           </div>
           <div className="ex-row">
             <span>Time estimate</span>
             <span className={`v${fast ? ' tape' : ''}`}>
-              {fast ? 'about ' : ''}
               {formatEstimateSeconds(estimate.seconds)}
             </span>
           </div>
