@@ -42,10 +42,11 @@ async function waitFor(
   jobId: string,
   predicate: (job: ReturnType<ExportService['getStatus']>) => boolean,
   timeoutMs = 30_000,
+  projectId = project.id,
 ): Promise<ReturnType<ExportService['getStatus']>> {
   const started = Date.now()
   for (;;) {
-    const job = service.getStatus(project.id, jobId)
+    const job = service.getStatus(projectId, jobId)
     if (predicate(job)) return job
     if (Date.now() - started > timeoutMs) {
       throw new Error(`Timed out waiting for export job (${job.state})`)
@@ -199,6 +200,46 @@ describe('exportService — real ffmpeg', () => {
       statusCode: 404,
       code: 'export_not_found',
     })
+  })
+
+  it('exports trim-only projects through the fast stream-copy path at source resolution', async () => {
+    const fast = await store.create({ name: 'Fast copy' })
+    const fastPaths = await store.paths(fast.id)
+    await mkdir(fastPaths.mediaDir, { recursive: true })
+    for (const name of ['one.mp4']) {
+      const from = join(projectDir, 'media', name)
+      const to = join(fastPaths.mediaDir, name)
+      const { copyFile } = await import('node:fs/promises')
+      await copyFile(from, to)
+    }
+    const saved = await store.mutate(fast.id, (draft) => {
+      draft.assets = [makeAsset('a_one', 'one.mp4', 'video')]
+      draft.shots = [
+        {
+          id: 's_one',
+          assetId: 'a_one',
+          srcIn: 0,
+          srcOut: 0.8,
+          speed: 1,
+          pitch: true,
+          look: { preset: 'Original', ...makeLook('Original') },
+          transition: null,
+        },
+      ]
+      draft.canvas = { ratio: '16:9', fps: 30, ratioChanged: false }
+      draft.export = { presetId: 'mp4-1080' }
+      draft.sound = { originalVolume: 1, ducking: false, normalize: false }
+      draft.music = null
+      draft.text = null
+      draft.captions = null
+    })
+    const { jobId } = await service.start({ projectId: saved.project.id, presetId: 'mp4-1080' })
+    const done = await waitFor(jobId, (job) => job.state !== 'running', 30_000, fast.id)
+    expect(done.state).toBe('done')
+    const info = await probeFile(join(fastPaths.dir, done.file ?? ''))
+    // A full re-encode would upscale to 1920×1080; stream copy keeps the 320×180 source.
+    expect(info).toMatchObject({ kind: 'video', width: 320, height: 180 })
+    expect(info.duration).toBeGreaterThan(0.6)
   })
 
   it('produces an audio-only MP3 and a GIF when asked', async () => {

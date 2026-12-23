@@ -21,9 +21,9 @@ function parseNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-function parseClock(value: string): number {
+function parseClock(value: string): number | null {
   const match = /^(\d+):(\d{1,2}):(\d{2}(?:\.\d+)?)$/.exec(value.trim())
-  if (!match) return 0
+  if (!match) return null
   return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])
 }
 
@@ -31,7 +31,10 @@ function parseClock(value: string): number {
  * Parses ffmpeg `-progress pipe:1` key=value blocks into normalized progress.
  * Blocks end with `progress=continue|end`; partial blocks are kept until then.
  */
-export function createExportProgressParser(totalDuration: number): ExportProgressParser {
+export function createExportProgressParser(
+  totalDuration: number,
+  outputFps = 30,
+): ExportProgressParser {
   const total = Number.isFinite(totalDuration) ? Math.max(0, totalDuration) : 0
   let current: ExportProgress = {
     pct: 0,
@@ -59,17 +62,27 @@ export function createExportProgressParser(totalDuration: number): ExportProgres
     } else if (key === 'out_time_us' || key === 'out_time_ms') {
       if (parsed !== null) block.outTime = Math.max(0, parsed / 1_000_000)
     } else if (key === 'out_time') {
-      block.outTime = Math.max(0, parseClock(value))
+      const clock = parseClock(value)
+      if (clock !== null) block.outTime = Math.max(0, clock)
     } else if (key !== 'progress') {
       return null
     }
 
     if (key !== 'progress') return null
 
-    const outTime = round3(block.outTime ?? current.outTime)
+    const frameDerived =
+      block.frame !== undefined && outputFps > 0 ? block.frame / outputFps : undefined
     const frame = block.frame ?? current.frame
     const fps = block.fps ?? current.fps
     const speed = block.speed ?? current.speed
+    // Video: frame counts are monotonic even when ffmpeg out_time jumps during filter setup.
+    const rawOutTime =
+      outputFps > 0 && block.frame !== undefined
+        ? block.frame / outputFps
+        : (block.outTime ?? frameDerived ?? current.outTime)
+    const outTime = round3(
+      Math.min(total > 0 ? total : Number.POSITIVE_INFINITY, Math.max(0, rawOutTime)),
+    )
     const pct = total > 0 ? Math.min(100, Math.max(0, Math.floor((outTime / total) * 100))) : 0
     const etaSeconds = total > 0 && speed > 0 ? Math.max(0, round3((total - outTime) / speed)) : 0
     current = { pct, frame, fps, speed, etaSeconds, outTime }

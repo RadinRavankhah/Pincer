@@ -184,7 +184,8 @@ export function createExportService(
       }
       if (job.cancelRequested) throw new RunAbortedError()
 
-      const parser = createExportProgressParser(total)
+      const progressFps = context.presetId === 'gif' ? 12 : context.presetId === 'mp3' ? 0 : 30
+      const parser = createExportProgressParser(total, progressFps)
       let lastLogAt = 0
       await runBinary(getFfmpeg(), args, {
         cwd: jobDir,
