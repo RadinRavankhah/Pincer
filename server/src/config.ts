@@ -9,6 +9,10 @@ export const DEV_HOST = '127.0.0.1'
 export const DEV_PORT = 5178
 export const DEV_TOKEN_FILE = fileURLToPath(new URL('../../.roughcut-dev-token', import.meta.url))
 export const WEB_DIST_DIR = fileURLToPath(new URL('../../web/dist', import.meta.url))
+/** Bundled Onest SemiBold TTF copied into a job dir as font.ttf for drawtext. */
+export const FONT_FILE =
+  process.env.ROUGHTCUT_FONT_FILE?.trim() ||
+  fileURLToPath(new URL('../assets/fonts/onest-semibold.ttf', import.meta.url))
 
 /** App-level config folder, per OS convention (DESIGN/BUILD_PLAN §5.1). */
 export function appDataDir(

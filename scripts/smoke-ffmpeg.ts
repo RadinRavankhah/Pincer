@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   type Asset,
   buildExportCommand,
@@ -30,6 +31,7 @@ let failures = 0
 /** drawtext needs a real fontfile: production places the bundled Onest TTF here as font.ttf. */
 function findFont(): string {
   const candidates = [
+    fileURLToPath(new URL('../server/assets/fonts/onest-semibold.ttf', import.meta.url)),
     'C:/Windows/Fonts/segoeui.ttf',
     'C:/Windows/Fonts/arial.ttf',
     '/System/Library/Fonts/Supplemental/Arial.ttf',

@@ -65,6 +65,7 @@ export interface RunBinaryOptions {
   cwd?: string
   signal?: AbortSignal
   onStdoutLine?: (line: string) => void
+  onStderrLine?: (line: string) => void
   /** How many stderr lines to keep for the error tail (default 50). */
   tailLines?: number
   /** Name used in error messages; defaults to the binary's base name. */
@@ -147,6 +148,7 @@ export function runBinary(
       for (const line of lines) {
         stderrLines.push(line)
         if (stderrLines.length > tailLimit) stderrLines.shift()
+        options.onStderrLine?.(line)
       }
     })
     child.on('error', (error) => {
@@ -164,6 +166,7 @@ export function runBinary(
       if (stderrPending.trim().length > 0) {
         stderrLines.push(stderrPending.trim())
         if (stderrLines.length > tailLimit) stderrLines.shift()
+        options.onStderrLine?.(stderrPending.trim())
       }
       if (stdoutPending.length > 0 && options.onStdoutLine) options.onStdoutLine(stdoutPending)
       const tail = stderrLines.join('\n')

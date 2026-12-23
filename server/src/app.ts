@@ -6,12 +6,14 @@ import { ZodError } from 'zod'
 import { defaultSettingsFile, resolveProjectsDir } from './config'
 import { ApiError } from './errors'
 import { registerAssetRoutes } from './routes/assets'
+import { registerExportRoutes } from './routes/exports'
 import { registerHealthRoutes } from './routes/health'
 import { registerProjectRoutes } from './routes/projects'
 import { registerSystemRoutes } from './routes/system'
 import { makeAuthHook } from './security'
 import { type AssetService, createAssetService } from './services/assetService'
 import type { Binaries } from './services/binaries'
+import { createExportService, type ExportService } from './services/exportService'
 import { createMediaQueue, type MediaQueue } from './services/mediaQueue'
 import { createProjectStore, type ProjectStore } from './services/projectStore'
 import { platformCanReveal, revealInFileManager } from './services/reveal'
@@ -37,6 +39,10 @@ export interface CreateAppOptions {
   canReveal?: boolean
   /** Largest accepted upload in bytes (default 20 GB). */
   maxUploadBytes?: number
+  /** Test seam: overrides the bundled font path used for text exports. */
+  fontFile?: string
+  /** Test seam: overrides the ffmpeg binary used by exports. */
+  ffmpegPath?: string
 }
 
 export interface AppContext {
@@ -47,6 +53,7 @@ export interface AppContext {
   reveal: (target: string) => void
   queue: MediaQueue
   assets: AssetService
+  exports: ExportService
   maxUploadBytes: number
 }
 
@@ -74,6 +81,10 @@ export async function createApp(opts: CreateAppOptions): Promise<FastifyInstance
   })
   const assets = createAssetService({ store, queue })
   assetServiceRef = assets
+  const exports = createExportService(store, {
+    ...(opts.fontFile ? { fontFile: opts.fontFile } : {}),
+    ...(opts.ffmpegPath ? { ffmpeg: () => opts.ffmpegPath as string } : {}),
+  })
   const ctx: AppContext = {
     store,
     settings,
@@ -82,6 +93,7 @@ export async function createApp(opts: CreateAppOptions): Promise<FastifyInstance
     reveal: opts.reveal ?? revealInFileManager,
     queue,
     assets,
+    exports,
     maxUploadBytes,
   }
   await app.register(multipart, {
@@ -89,6 +101,7 @@ export async function createApp(opts: CreateAppOptions): Promise<FastifyInstance
     throwFileSizeLimit: false,
   })
   app.addHook('onClose', async () => {
+    await exports.shutdown()
     await queue.shutdown()
   })
 
@@ -136,6 +149,7 @@ export async function createApp(opts: CreateAppOptions): Promise<FastifyInstance
   registerProjectRoutes(app, ctx)
   registerSystemRoutes(app, ctx)
   registerAssetRoutes(app, ctx)
+  registerExportRoutes(app, ctx)
 
   const staticDir = opts.staticDir
   const hasStatic = Boolean(staticDir && existsSync(staticDir))
