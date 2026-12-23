@@ -675,7 +675,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
   removeCaptionCue(index) {
     const current = get().project
-    if (!current?.captions || !current.captions.cues[index]) return false
+    if (!current?.captions?.cues[index]) return false
     get().edit((draft) => {
       if (!draft.captions) return
       draft.captions.cues.splice(index, 1)
