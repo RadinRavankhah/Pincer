@@ -27,7 +27,8 @@ export function Transport() {
 
   if (!project) return null
   const total = layout(project).total
-  const hasShots = project.shots.length > 0
+  const hasContent = total > 0
+  const hasCuts = project.shots.length > 1
 
   function chooseQuality(next: 'draft' | 'full') {
     if (next === quality) return
@@ -43,7 +44,7 @@ export function Transport() {
         <button
           type="button"
           className="icon-btn"
-          disabled={!hasShots}
+          disabled={!hasCuts}
           title="Previous cut ([)"
           onClick={() => jumpToCut(-1)}
           aria-label="Previous cut"
@@ -53,7 +54,7 @@ export function Transport() {
         <button
           type="button"
           className="play-btn"
-          disabled={!hasShots}
+          disabled={!hasContent}
           title={playing ? 'Pause (Space)' : 'Play (Space)'}
           aria-label={playing ? 'Pause' : 'Play'}
           aria-pressed={playing}
@@ -64,7 +65,7 @@ export function Transport() {
         <button
           type="button"
           className="icon-btn"
-          disabled={!hasShots}
+          disabled={!hasCuts}
           title="Next cut (])"
           onClick={() => jumpToCut(1)}
           aria-label="Next cut"

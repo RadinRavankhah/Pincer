@@ -1,4 +1,4 @@
-import { buildExportCommand, toShellCommand } from '@pincer/shared'
+import { buildExportCommand, hasTimelineContent, toShellCommand } from '@pincer/shared'
 import { useProjectStore } from '../stores/project'
 import { pushToast } from '../stores/ui'
 import { Popover } from './Popover'
@@ -6,7 +6,7 @@ import { Popover } from './Popover'
 export function HoodPopover({ anchor, onClose }: { anchor: HTMLElement; onClose: () => void }) {
   const project = useProjectStore((s) => s.project)
   let command = '# Add a clip and the ffmpeg command appears here.'
-  if (project && project.shots.length > 0) {
+  if (project && hasTimelineContent(project)) {
     try {
       command = toShellCommand(buildExportCommand(project))
     } catch (error) {

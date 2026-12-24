@@ -1,4 +1,4 @@
-import { layout } from '@pincer/shared'
+import { hasTimelineContent, layout } from '@pincer/shared'
 import { useRef, useState } from 'react'
 import { exportEstimate, formatEstimateSeconds } from '../lib/exportMath'
 import { getActivePlayer } from '../lib/player'
@@ -25,12 +25,11 @@ export function TopBar() {
 
   const redoLabel = future[future.length - 1]?.label
   const total = layout(project).total
-  const estimate =
-    project.shots.length > 0 ? exportEstimate(project, total, project.export.presetId) : null
-  const hasShots = project.shots.length > 0
+  const hasContent = hasTimelineContent(project)
+  const estimate = hasContent ? exportEstimate(project, total, project.export.presetId) : null
 
   function toggleExport() {
-    if (!hasShots) return
+    if (!hasContent) return
     if (exportOpen) {
       setExportOpen(false)
       return
@@ -107,7 +106,7 @@ export function TopBar() {
           title={
             estimate
               ? 'Estimated export time for the current format on this machine'
-              : 'Add a clip to export'
+              : 'Add a clip, audio, text or caption to export'
           }
         >
           {estimate ? formatEstimateSeconds(estimate.seconds) : ''}
@@ -116,11 +115,15 @@ export function TopBar() {
           type="button"
           id="export-trigger"
           className={`btn-primary${exportOpen ? ' sheet-open' : ''}`}
-          disabled={!hasShots}
+          disabled={!hasContent}
           aria-haspopup="dialog"
           aria-expanded={exportOpen}
           aria-controls="export-sheet"
-          title={hasShots ? 'Export your cut as a local file' : 'Add a clip before exporting'}
+          title={
+            hasContent
+              ? 'Export your cut as a local file'
+              : 'Add a clip, audio, text or caption before exporting'
+          }
           onClick={toggleExport}
         >
           <ExportIcon />

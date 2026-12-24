@@ -62,6 +62,7 @@ function fixture(): Project {
   doc.shots = doc.assets.slice(0, 2).map((asset, index) => ({
     id: `s_${index + 1}`,
     assetId: asset.id,
+    start: index * 4,
     srcIn: 0,
     srcOut: 4,
     speed: 1,
@@ -69,7 +70,34 @@ function fixture(): Project {
     look: { preset: 'Original', ...makeLook('Original') },
     transition: null,
   }))
-  doc.music = { assetId: 'a_music', volume: 0.5 }
+  doc.audioClips = [
+    {
+      id: 'ac_s1',
+      assetId: 'a_1',
+      role: 'source',
+      start: 0,
+      srcIn: 0,
+      srcOut: 4,
+      speed: 1,
+      pitch: true,
+      volume: 1,
+      muted: false,
+      linkedShotId: 's_1',
+    },
+    {
+      id: 'ac_music',
+      assetId: 'a_music',
+      role: 'music',
+      start: 0,
+      srcIn: 0,
+      srcOut: 2,
+      speed: 1,
+      pitch: true,
+      volume: 0.5,
+      muted: false,
+      linkedShotId: null,
+    },
+  ]
   return doc
 }
 
@@ -130,12 +158,12 @@ describe('M7 document actions', () => {
   it('updates sound volumes, ducking and normalize through history', () => {
     const store = useProjectStore.getState()
     expect(store.setOriginalVolume(0.8)).toBe(true)
-    expect(store.setMusicVolume(0.3)).toBe(true)
+    expect(store.setAudioClipVolume('ac_music', 0.3)).toBe(true)
     expect(store.setDucking(true)).toBe(true)
     expect(store.setNormalize(true)).toBe(true)
     const doc = useProjectStore.getState().project
     expect(doc?.sound).toMatchObject({ originalVolume: 0.8, ducking: true, normalize: true })
-    expect(doc?.music?.volume).toBeCloseTo(0.3, 6)
+    expect(doc?.audioClips.find((clip) => clip.id === 'ac_music')?.volume).toBeCloseTo(0.3, 6)
     expect(useProjectStore.getState().setDucking(true)).toBe(false)
     expect(useProjectStore.getState().setOriginalVolume(-3)).toBe(true)
     expect(useProjectStore.getState().project?.sound.originalVolume).toBe(0)
@@ -173,6 +201,12 @@ describe('M7 document actions', () => {
     const shot = doc.shots[0]
     if (!shot) throw new Error('fixture needs a shot')
     shot.srcOut = 2.8095
+    const second = doc.shots[1]
+    if (!second) throw new Error('fixture needs a second shot')
+    second.start = 2.8095
+    const linked = doc.audioClips.find((clip) => clip.linkedShotId === 's_1')
+    if (!linked) throw new Error('fixture needs linked audio')
+    linked.srcOut = 2.8095
     useProjectStore.getState().load(doc, null)
     const total = layout(useProjectStore.getState().project!).total
     expect(total).toBeCloseTo(6.8095, 6)

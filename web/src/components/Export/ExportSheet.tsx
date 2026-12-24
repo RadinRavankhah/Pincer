@@ -178,8 +178,8 @@ export function ExportSheet() {
 
   async function handleStart() {
     if (starting || runRef.current || !project) return
-    if (project.shots.length === 0) {
-      pushToast('Add a clip before exporting')
+    if (layout(project).total <= 0) {
+      pushToast('Add a clip, audio, text or caption before exporting')
       return
     }
     const pid = project.id

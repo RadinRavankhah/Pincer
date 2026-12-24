@@ -47,6 +47,7 @@ export function Viewer() {
   countRender('viewerRenders')
   const project = useProjectStore((s) => s.project)
   const hasShots = (project?.shots.length ?? 0) > 0
+  const hasContent = project ? layout(project).total > 0 : false
   const playheadSec = useEditorStore((s) => s.playheadSec)
   const uploadingName = useEditorStore((s) => s.uploadingName)
   const comparing = useEditorStore((s) => s.comparing)
@@ -55,7 +56,8 @@ export function Viewer() {
   const frameRef = useRef<HTMLDivElement>(null)
   const videoARef = useRef<HTMLVideoElement>(null)
   const videoBRef = useRef<HTMLVideoElement>(null)
-  const audioRef = useRef<HTMLAudioElement>(null)
+  const imageARef = useRef<HTMLImageElement>(null)
+  const imageBRef = useRef<HTMLImageElement>(null)
   const textOverlayRef = useRef<HTMLDivElement>(null)
   const captionSpanRef = useRef<HTMLSpanElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -68,18 +70,19 @@ export function Viewer() {
   const [ratioMenuOpen, setRatioMenuOpen] = useState(false)
   const stage = useStageSize(stageRef)
 
-  // One controller per mounted editor with shots; it owns the pooled elements and master clock.
+  // One controller per mounted editor with content; it owns the pooled elements and master clock.
   useEffect(() => {
-    if (!hasShots) return
+    if (!hasContent) return
     const frame = frameRef.current
     const videoA = videoARef.current
     const videoB = videoBRef.current
-    const audio = audioRef.current
-    if (!frame || !videoA || !videoB || !audio) return
+    const imageA = imageARef.current
+    const imageB = imageBRef.current
+    if (!frame || !videoA || !videoB || !imageA || !imageB) return
     let controller: PlayerController | null = null
     controller = new PlayerController({
       videos: [videoA, videoB],
-      audio,
+      images: [imageA, imageB],
       frame,
       onPlaying: (playing) => {
         const editor = useEditorStore.getState()
@@ -95,7 +98,7 @@ export function Viewer() {
       controllerRef.current = null
       if (controller) controller.destroy()
     }
-  }, [hasShots])
+  }, [hasContent])
 
   // Structural edits, quality changes and compare state feed the controller.
   useEffect(() => {
@@ -196,7 +199,9 @@ export function Viewer() {
   const canvasPixels = frameSize(project.canvas.ratio, 1080)
 
   const text = project.text
-  const showText = Boolean(text && hasShots && playheadSec >= text.start && playheadSec <= text.end)
+  const showText = Boolean(
+    text && hasContent && playheadSec >= text.start && playheadSec <= text.end,
+  )
   const cue = project.captions?.cues.find(
     (item) => playheadSec >= item.start && playheadSec <= item.end,
   )
@@ -342,14 +347,16 @@ export function Viewer() {
           ref={frameRef}
           style={{ width: frameDims.width || undefined, height: frameDims.height || undefined }}
         >
-          {hasShots ? (
+          {hasContent ? (
             <>
               {/* biome-ignore lint/a11y/useMediaCaption: decorative preview frame; captions render as the visible DOM overlay */}
-              <video className="player-video" ref={videoARef} preload="auto" playsInline />
+              <video className="player-video" ref={videoARef} preload="auto" muted playsInline />
               {/* biome-ignore lint/a11y/useMediaCaption: decorative preview frame; captions render as the visible DOM overlay */}
-              <video className="player-video" ref={videoBRef} preload="auto" playsInline />
-              {/* biome-ignore lint/a11y/useMediaCaption: music bed is represented by the caption overlay and transport */}
-              <audio ref={audioRef} preload="auto" />
+              <video className="player-video" ref={videoBRef} preload="auto" muted playsInline />
+              {/* biome-ignore lint/a11y/useAltText: still preview frames are decorative; the library names the asset */}
+              <img className="player-image" ref={imageARef} alt="" />
+              {/* biome-ignore lint/a11y/useAltText: still preview frames are decorative; the library names the asset */}
+              <img className="player-image" ref={imageBRef} alt="" />
               <div
                 className="frame-poster"
                 style={posterStyle}
@@ -444,7 +451,7 @@ export function Viewer() {
           aria-hidden="true"
         />
 
-        {hasShots ? (
+        {hasContent ? (
           <div className="stage-foot">
             <span className="synthetic-note" title="Preview is approximate; export is exact">
               {footNote}

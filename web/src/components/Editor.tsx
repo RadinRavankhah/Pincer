@@ -1,4 +1,4 @@
-import { layout } from '@pincer/shared'
+import { hasTimelineContent, layout } from '@pincer/shared'
 import { useEffect } from 'react'
 import { flushSave, scheduleSave } from '../lib/autosave'
 import {
@@ -74,8 +74,8 @@ export function Editor() {
         ? project.shots.some((shot) => shot.id === selection.id)
         : selection.kind === 'asset'
           ? project.assets.some((asset) => asset.id === selection.id)
-          : selection.kind === 'music'
-            ? Boolean(project.music)
+          : selection.kind === 'audio'
+            ? project.audioClips.some((clip) => clip.id === selection.id)
             : selection.kind === 'text'
               ? Boolean(project.text)
               : Boolean(project.captions)
@@ -99,7 +99,8 @@ export function Editor() {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'e') {
         event.preventDefault()
         const state = useEditorStore.getState()
-        if (!state.exportOpen && (useProjectStore.getState().project?.shots.length ?? 0) > 0) {
+        const stateProject = useProjectStore.getState().project
+        if (!state.exportOpen && stateProject && hasTimelineContent(stateProject)) {
           const player = getActivePlayer()
           if (player?.isPlaying) player.pause()
           state.setExportOpen(true)

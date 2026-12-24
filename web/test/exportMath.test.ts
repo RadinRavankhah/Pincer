@@ -35,12 +35,28 @@ function fixture(): Project {
     {
       id: 's_1',
       assetId: 'a_1',
+      start: 0,
       srcIn: 0,
       srcOut: 2,
       speed: 1,
       pitch: true,
       look: { preset: 'Original', ...makeLook('Original') },
       transition: null,
+    },
+  ]
+  doc.audioClips = [
+    {
+      id: 'ac_s1',
+      assetId: 'a_1',
+      role: 'source',
+      start: 0,
+      srcIn: 0,
+      srcOut: 2,
+      speed: 1,
+      pitch: true,
+      volume: 1,
+      muted: false,
+      linkedShotId: 's_1',
     },
   ]
   return doc

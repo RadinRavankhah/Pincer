@@ -52,6 +52,9 @@ export function MediaCard({ project, asset, selected }: MediaCardProps) {
     } else if (asset.kind === 'audio') {
       store.setMusic(asset)
       pushToast(`${asset.name} added as the music bed`)
+    } else if (asset.kind === 'image') {
+      const added = store.addShot(asset)
+      pushToast(added ? `${asset.name} added as a still` : 'That image could not be added.')
     }
   }
 
@@ -61,7 +64,7 @@ export function MediaCard({ project, asset, selected }: MediaCardProps) {
       : asset.kind === 'audio'
         ? `${fmtMinSec(asset.duration)} · audio`
         : `${asset.width}×${asset.height} · image`
-  const addable = asset.kind === 'video' || asset.kind === 'audio'
+  const addable = asset.kind === 'video' || asset.kind === 'audio' || asset.kind === 'image'
 
   return (
     <article
@@ -115,12 +118,16 @@ export function MediaCard({ project, asset, selected }: MediaCardProps) {
           title={
             asset.kind === 'video'
               ? `Add ${asset.name} to the cut`
-              : `Use ${asset.name} as the music bed`
+              : asset.kind === 'audio'
+                ? `Use ${asset.name} as the music bed`
+                : `Add ${asset.name} as a still`
           }
           aria-label={
             asset.kind === 'video'
               ? `Add ${asset.name} to the cut`
-              : `Use ${asset.name} as the music bed`
+              : asset.kind === 'audio'
+                ? `Use ${asset.name} as the music bed`
+                : `Add ${asset.name} as a still`
           }
         >
           <PlusIcon />

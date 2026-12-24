@@ -6,10 +6,7 @@ import { fitCuesToCut, parseCaptionFile } from './captions'
 
 export function addTextAtPlayhead(): boolean {
   const project = useProjectStore.getState().project
-  if (!project || project.shots.length === 0) {
-    pushToast('Add a shot to the cut first')
-    return false
-  }
+  if (!project) return false
   const time = useEditorStore.getState().playheadSec
   const added = useProjectStore.getState().addText(time)
   if (!added) {
@@ -23,10 +20,7 @@ export function addTextAtPlayhead(): boolean {
 
 export async function importCaptionFile(file: File): Promise<boolean> {
   const project = useProjectStore.getState().project
-  if (!project || project.shots.length === 0) {
-    pushToast('Add a shot before importing captions')
-    return false
-  }
+  if (!project) return false
   let text: string
   try {
     text = await file.text()
@@ -36,7 +30,7 @@ export async function importCaptionFile(file: File): Promise<boolean> {
   }
   const parsed = parseCaptionFile(text)
   const total = layout(project).total
-  const cues = fitCuesToCut(parsed, total)
+  const cues = total > 0 ? fitCuesToCut(parsed, total) : parsed
   if (cues.length === 0) {
     pushToast('No caption lines fit inside this cut.')
     return false

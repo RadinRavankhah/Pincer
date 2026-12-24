@@ -164,7 +164,7 @@ export function ExportConfig({
         <button
           type="button"
           className="btn-primary"
-          disabled={starting || project.shots.length === 0}
+          disabled={starting || total <= 0}
           onClick={onStart}
         >
           {starting

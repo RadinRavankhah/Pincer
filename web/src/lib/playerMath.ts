@@ -1,9 +1,11 @@
 import {
   type Asset,
+  type AudioClip,
   clamp,
   type Look,
   layout,
   type Project,
+  type ProjectLayoutAudioClip,
   type Shot,
   type TransitionId,
 } from '@pincer/shared'
@@ -22,6 +24,13 @@ export interface ActiveShot {
   progress: number | null
 }
 
+export interface ActiveAudioClip {
+  index: number
+  clip: AudioClip
+  placed: ProjectLayoutAudioClip
+  sourceTime: number
+}
+
 interface ProjectLayoutShotLike {
   index: number
   start: number
@@ -34,6 +43,7 @@ export interface PlaybackFrame {
   time: number
   total: number
   active: ActiveShot[]
+  audio: ActiveAudioClip[]
   transition: TransitionId | null
   transitionProgress: number
   look: Look
@@ -53,22 +63,54 @@ function activeFrom(
   const placed = placedShots[index]
   if (!shot || !placed) return null
   const local = clamp(time - placed.start, 0, placed.duration)
+  const asset = project.assets.find((candidate) => candidate.id === shot.assetId)
   return {
     index,
     shot,
     placed,
-    sourceTime: clamp(shot.srcIn + local * shot.speed, shot.srcIn, shot.srcOut),
+    sourceTime:
+      asset?.kind === 'image' ? 0 : clamp(shot.srcIn + local * shot.speed, shot.srcIn, shot.srcOut),
     role,
     progress,
   }
 }
 
-/** Frame model for a playhead time — the only bridge between `layout()` and the player. */
+export function activeAudioClipsAt(project: Project, at: number): ActiveAudioClip[] {
+  const timeline = layout(project)
+  const time = clamp(at, 0, timeline.total)
+  const active: ActiveAudioClip[] = []
+  project.audioClips.forEach((clip, index) => {
+    const placed = timeline.audio[index]
+    if (!placed) return
+    if (time >= placed.start - EPSILON && time < placed.end - EPSILON) {
+      active.push({
+        index,
+        clip,
+        placed,
+        sourceTime: clamp(clip.srcIn + (time - placed.start) * clip.speed, clip.srcIn, clip.srcOut),
+      })
+    }
+  })
+  return active
+}
+
+/** Frame model for a playhead time — the bridge between `layout()` and the player. */
 export function playbackFrameAt(project: Project, at: number): PlaybackFrame {
   const layoutResult = layout(project)
   const placedShots = layoutResult.shots
   const total = layoutResult.total
   const time = clamp(at, 0, total)
+  const audio = activeAudioClipsAt(project, time)
+  const hasShotAudio = audio.some((item) => item.clip.role === 'source' && !item.clip.muted)
+
+  const defaultLook: Look = {
+    preset: 'Original',
+    exposure: 0,
+    contrast: 0,
+    saturation: 0,
+    warmth: 0,
+    vignette: 0,
+  }
 
   for (let index = 1; index < placedShots.length; index += 1) {
     const shot = project.shots[index]
@@ -86,48 +128,37 @@ export function playbackFrameAt(project: Project, at: number): PlaybackFrame {
         time,
         total,
         active,
+        audio,
         transition: shot.transition,
         transitionProgress: progress,
         look: primary.shot.look,
         vignette: Math.max(...active.map((item) => item.shot.look.vignette)),
-        hasShotAudio: active.some(
-          (item) =>
-            project.assets.find((asset) => asset.id === item.shot.assetId)?.hasAudio ?? false,
-        ),
+        hasShotAudio,
       }
     }
   }
 
-  let primaryIndex = 0
+  let active: ActiveShot[] = []
   for (let index = 0; index < placedShots.length; index += 1) {
     const placed = placedShots[index]
     if (placed && time >= placed.start - EPSILON && time < placed.end - EPSILON) {
-      primaryIndex = index
+      const primary = activeFrom(project, placedShots, index, time, 'single', null)
+      if (primary) active = [primary]
       break
     }
-    if (index === placedShots.length - 1) primaryIndex = index
   }
-  const primary = activeFrom(project, placedShots, primaryIndex, time, 'single', null)
-  const active = primary ? [primary] : []
-  const defaultLook = active[0]?.shot.look ?? {
-    preset: 'Original',
-    exposure: 0,
-    contrast: 0,
-    saturation: 0,
-    warmth: 0,
-    vignette: 0,
-  }
+
+  const primaryLook = active[0]?.shot.look ?? defaultLook
   return {
     time,
     total,
     active,
+    audio,
     transition: null,
     transitionProgress: 0,
-    look: defaultLook,
-    vignette: defaultLook.vignette,
-    hasShotAudio: active.some(
-      (item) => project.assets.find((asset) => asset.id === item.shot.assetId)?.hasAudio ?? false,
-    ),
+    look: primaryLook,
+    vignette: primaryLook.vignette,
+    hasShotAudio,
   }
 }
 
@@ -152,10 +183,28 @@ export function pickMediaKind(
   return proxyReady ? 'proxy' : null
 }
 
-export function musicPreviewVolume(project: Project, frame: PlaybackFrame): number {
-  if (!project.music) return 0
-  const duck = project.sound.ducking && frame.hasShotAudio ? 0.4 : 1
-  return clamp(project.music.volume * duck, 0, 1)
+/** Preview gain for one audio clip, including source gain and music ducking. */
+export function audioClipPreviewVolume(
+  project: Project,
+  frame: PlaybackFrame,
+  clip: AudioClip,
+): number {
+  if (clip.muted) return 0
+  let gain = clip.volume
+  if (clip.role === 'source') {
+    gain *= project.sound.originalVolume
+  } else if (
+    project.sound.ducking &&
+    frame.audio.some(
+      (item) =>
+        item.clip.role === 'source' &&
+        !item.clip.muted &&
+        item.clip.volume * project.sound.originalVolume > EPSILON,
+    )
+  ) {
+    gain *= 0.4
+  }
+  return clamp(gain, 0, 1)
 }
 
 export interface TransitionVisual {

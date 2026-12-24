@@ -4,6 +4,7 @@ import {
   fmtTC,
   layout,
   lookChanged,
+  MAX_STILL_DURATION,
   MIN_SHOT_SOURCE,
   shotAtTime,
   transitionDef,
@@ -16,7 +17,7 @@ import { splitAtPlayhead } from '../lib/editingCommands'
 import { countRender } from '../lib/perf'
 import { seekPlayhead } from '../lib/playback'
 import { subscribePlayerTime } from '../lib/player'
-import { reorderTarget, timeAtClientX } from '../lib/timelineMath'
+import { timeAtClientX } from '../lib/timelineMath'
 import { useEditorStore } from '../stores/editor'
 import { useProjectStore } from '../stores/project'
 import { ScissorsIcon, TextIcon } from './icons'
@@ -26,12 +27,18 @@ import { Waveform } from './Waveform'
 const RAIL_WIDTH = 54
 const PAD_RIGHT = 40
 const RULER_STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120]
+const TOUCH_EPSILON = 1e-3
 
 function tickLabel(seconds: number): string {
   const mins = Math.floor(seconds / 60)
   const secs = seconds - mins * 60
   if (Math.abs(secs - Math.round(secs)) > 0.01) return `${seconds.toFixed(1)}s`
   return `${mins}:${String(Math.round(secs)).padStart(2, '0')}`
+}
+
+interface DropIndicator {
+  lane: 'video' | 'audio'
+  time: number
 }
 
 export function Timeline() {
@@ -46,9 +53,10 @@ export function Timeline() {
   const timingRef = useRef({ pxPerSec: 1, total: 0 })
   const scrollRef = useRef<HTMLDivElement>(null)
   const videoLaneRef = useRef<HTMLDivElement>(null)
+  const audioLaneRef = useRef<HTMLDivElement>(null)
   const [scrollWidth, setScrollWidth] = useState(0)
   const [draggingId, setDraggingId] = useState<string | null>(null)
-  const [dropTarget, setDropTarget] = useState<number | null>(null)
+  const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null)
   const [transitionAnchor, setTransitionAnchor] = useState<{
     shotId: string
     element: HTMLElement
@@ -111,7 +119,6 @@ export function Timeline() {
   const doc = project
   const projectId = project.id
   const assetsById = new Map(project.assets.map((asset) => [asset.id, asset]))
-  const musicAsset = project.music ? assetsById.get(project.music.assetId) : undefined
   const textOverlay = project.text
   const textLeft = textOverlay ? clamp(textOverlay.start, 0, total) * pxPerSec : 0
   const textWidth = textOverlay
@@ -129,7 +136,16 @@ export function Timeline() {
 
   function shotBackground(assetId: string): CSSProperties {
     const asset = assetsById.get(assetId)
-    if (asset && asset.sprite.state === 'ready') {
+    if (!asset) return {}
+    if (asset.kind === 'image') {
+      return {
+        backgroundImage: `url("${mediaUrl(projectId, asset.id, 'file')}")`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
+      }
+    }
+    if (asset.sprite.state === 'ready') {
       const url = mediaUrl(projectId, asset.id, 'sprite')
       return {
         backgroundImage: `url("${url}")`,
@@ -177,16 +193,38 @@ export function Timeline() {
     const startX = event.clientX
     const initialIn = shot.srcIn
     const initialOut = shot.srcOut
+    const initialStart = shot.start
+    const initialDuration = (shot.srcOut - shot.srcIn) / shot.speed
     const speed = shot.speed
     const assetDuration = asset.duration
+    const image = asset.kind === 'image'
     const store = useProjectStore.getState()
     store.beginGesture('Trimmed a shot')
 
     function move(pointerEvent: PointerEvent) {
-      const sourceDelta = ((pointerEvent.clientX - startX) / pxPerSec) * speed
+      const dxSeconds = (pointerEvent.clientX - startX) / pxPerSec
       useProjectStore.getState().gestureEdit((draft) => {
         const current = draft.shots.find((candidate) => candidate.id === shotId)
         if (!current) return
+        if (image) {
+          if (edge === 'in') {
+            // Still in-point moves the whole picture edge; the right edge stays put.
+            const desiredStart = initialStart + dxSeconds
+            const delta = desiredStart - current.start
+            if (Math.abs(delta) > 1e-6) trimShotOperation(draft, shotId, 'in', delta)
+          } else {
+            const currentDuration = (current.srcOut - current.srcIn) / current.speed
+            const desiredDuration = clamp(
+              initialDuration + dxSeconds,
+              MIN_SHOT_SOURCE,
+              MAX_STILL_DURATION,
+            )
+            const delta = desiredDuration - currentDuration
+            if (Math.abs(delta) > 1e-6) trimShotOperation(draft, shotId, 'out', delta)
+          }
+          return
+        }
+        const sourceDelta = dxSeconds * speed
         if (edge === 'in') {
           const desired = clamp(initialIn + sourceDelta, 0, initialOut - MIN_SHOT_SOURCE)
           trimShotOperation(draft, shotId, edge, desired - current.srcIn)
@@ -211,20 +249,24 @@ export function Timeline() {
     window.addEventListener('pointercancel', up)
   }
 
-  function startClipPointer(event: ReactPointerEvent<HTMLElement>, shotId: string) {
+  function startShotPointer(event: ReactPointerEvent<HTMLElement>, shotId: string) {
     if (event.button !== 0 || (event.target as HTMLElement).closest('.trim')) return
-    event.preventDefault()
-    select({ kind: 'shot', id: shotId })
-    const startX = event.clientX
     const lane = videoLaneRef.current
     if (!lane) return
+    event.preventDefault()
+    select({ kind: 'shot', id: shotId })
+    const shot = doc.shots.find((candidate) => candidate.id === shotId)
+    if (!shot) return
+    const originStart = shot.start
+    const startX = event.clientX
     const laneLeft = lane.getBoundingClientRect().left
-    const shotIds = doc.shots.map((shot) => shot.id)
+    const pointerTime = timeAtClientX(startX, laneLeft, pxPerSec, total)
+    const grabOffset = pointerTime - originStart
     let dragging = false
 
     const targetAt = (clientX: number) => {
-      const time = timeAtClientX(clientX, laneLeft, pxPerSec, total)
-      return reorderTarget(layoutResult, shotIds, shotId, time)
+      const pointer = (clientX - laneLeft) / pxPerSec
+      return Math.max(0, pointer - grabOffset)
     }
     function move(pointerEvent: PointerEvent) {
       if (!dragging && Math.abs(pointerEvent.clientX - startX) <= 7) return
@@ -232,19 +274,21 @@ export function Timeline() {
         dragging = true
         setDraggingId(shotId)
       }
-      setDropTarget(targetAt(pointerEvent.clientX))
+      setDropIndicator({ lane: 'video', time: targetAt(pointerEvent.clientX) })
     }
     function cleanup() {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', cancel)
       setDraggingId(null)
-      setDropTarget(null)
+      setDropIndicator(null)
     }
     function up(pointerEvent: PointerEvent) {
       if (dragging) {
         const target = targetAt(pointerEvent.clientX)
-        if (target >= 0) useProjectStore.getState().reorderShot(shotId, target)
+        if (Math.abs(target - originStart) > 1e-3) {
+          useProjectStore.getState().moveShot(shotId, target)
+        }
       }
       cleanup()
     }
@@ -256,11 +300,55 @@ export function Timeline() {
     window.addEventListener('pointercancel', cancel)
   }
 
-  let dropIndicatorTime: number | null = null
-  if (draggingId && dropTarget !== null) {
-    const from = project.shots.findIndex((shot) => shot.id === draggingId)
-    const insertion = from < dropTarget ? dropTarget + 1 : dropTarget
-    dropIndicatorTime = layoutResult.shots[insertion]?.start ?? total
+  function startAudioPointer(event: ReactPointerEvent<HTMLElement>, audioClipId: string) {
+    if (event.button !== 0) return
+    const lane = audioLaneRef.current
+    if (!lane) return
+    event.preventDefault()
+    select({ kind: 'audio', id: audioClipId })
+    const clip = doc.audioClips.find((candidate) => candidate.id === audioClipId)
+    if (!clip) return
+    const originStart = clip.start
+    const startX = event.clientX
+    const laneLeft = lane.getBoundingClientRect().left
+    const pointerTime = timeAtClientX(startX, laneLeft, pxPerSec, total)
+    const grabOffset = pointerTime - originStart
+    let dragging = false
+
+    const targetAt = (clientX: number) => {
+      const pointer = (clientX - laneLeft) / pxPerSec
+      return Math.max(0, pointer - grabOffset)
+    }
+    function move(pointerEvent: PointerEvent) {
+      if (!dragging && Math.abs(pointerEvent.clientX - startX) <= 7) return
+      if (!dragging) {
+        dragging = true
+        setDraggingId(audioClipId)
+      }
+      setDropIndicator({ lane: 'audio', time: targetAt(pointerEvent.clientX) })
+    }
+    function cleanup() {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+      setDraggingId(null)
+      setDropIndicator(null)
+    }
+    function up(pointerEvent: PointerEvent) {
+      if (dragging) {
+        const target = targetAt(pointerEvent.clientX)
+        if (Math.abs(target - originStart) > 1e-3) {
+          useProjectStore.getState().moveAudioClip(audioClipId, target)
+        }
+      }
+      cleanup()
+    }
+    function cancel() {
+      cleanup()
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
   }
 
   return (
@@ -283,7 +371,8 @@ export function Timeline() {
           <kbd>S</kbd>
         </button>
         <span className="tl-hint">
-          Drag edges to trim · drag shots to reorder · + adds a transition
+          Drag edges to trim · drag clips to move · gaps stay black · + adds a transition between
+          touching clips
         </span>
         <div className="tl-zoom">
           <label htmlFor="tlZoom">Zoom</label>
@@ -349,7 +438,7 @@ export function Timeline() {
             >
               {layoutResult.shots.length === 0 ? (
                 <span className="lane-ghost" style={{ left: 14 }}>
-                  Your cut appears here — add a clip from the media shelf.
+                  Your cut appears here — add a clip or a still from the media shelf.
                 </span>
               ) : (
                 layoutResult.shots.map((placed) => {
@@ -360,11 +449,12 @@ export function Timeline() {
                   const x = placed.start * pxPerSec
                   const width = Math.max(2, placed.duration * pxPerSec)
                   const compact = width < 92
+                  const isImage = asset?.kind === 'image'
                   return (
                     <button
                       key={shot.id}
                       type="button"
-                      className={`clip${selected ? ' selected' : ''}${draggingId === shot.id ? ' dragging' : ''}`}
+                      className={`clip${selected ? ' selected' : ''}${draggingId === shot.id ? ' dragging' : ''}${isImage ? ' still' : ''}`}
                       data-shot-id={shot.id}
                       style={
                         {
@@ -373,7 +463,7 @@ export function Timeline() {
                           ...shotBackground(shot.assetId),
                         } as CSSProperties
                       }
-                      onPointerDown={(event) => startClipPointer(event, shot.id)}
+                      onPointerDown={(event) => startShotPointer(event, shot.id)}
                       onClick={() => select({ kind: 'shot', id: shot.id })}
                       aria-label={`${asset?.name ?? 'Clip'}, ${fmtDur(placed.duration)}${selected ? ', selected' : ''}`}
                     >
@@ -383,7 +473,9 @@ export function Timeline() {
                           <span className="clip-name">{asset?.name ?? 'Clip'}</span>
                           <span className="clip-dur">{fmtDur(placed.duration)}</span>
                           <span className="clip-badges">
-                            {shot.speed !== 1 ? (
+                            {isImage ? (
+                              <span className="badge">Still</span>
+                            ) : shot.speed !== 1 ? (
                               <span className="badge tape">{shot.speed}×</span>
                             ) : null}
                             {lookChanged(shot.look) ? (
@@ -411,14 +503,14 @@ export function Timeline() {
               {layoutResult.shots.map((placed) => {
                 const shot = project.shots[placed.index]
                 if (!shot || placed.index === 0) return null
-                const label = shot.transition ? transitionDef(shot.transition).label : null
                 const prev = layoutResult.shots[placed.index - 1]
+                if (!prev || Math.abs(prev.end - placed.start) > TOUCH_EPSILON) return null
+                const label = shot.transition ? transitionDef(shot.transition).label : null
                 const gapSize = Math.min(
                   22,
                   Math.max(
                     6,
-                    Math.min(prev ? prev.duration * pxPerSec : 12, placed.duration * pxPerSec - 2) *
-                      0.55,
+                    Math.min(prev.duration * pxPerSec, placed.duration * pxPerSec - 2) * 0.55,
                   ),
                 )
                 return (
@@ -446,10 +538,10 @@ export function Timeline() {
                   </button>
                 )
               })}
-              {dropIndicatorTime !== null ? (
+              {dropIndicator?.lane === 'video' ? (
                 <span
                   className="drop-indicator"
-                  style={{ left: `${(dropIndicatorTime * pxPerSec).toFixed(1)}px` }}
+                  style={{ left: `${(dropIndicator.time * pxPerSec).toFixed(1)}px` }}
                 />
               ) : null}
             </div>
@@ -457,28 +549,58 @@ export function Timeline() {
 
           <div className="tl-row audio">
             <div className="tl-head">A1</div>
-            <div className="tl-lane audio" style={{ width: `${laneWidth.toFixed(1)}px` }}>
-              {project.music && musicAsset ? (
-                <button
-                  type="button"
-                  className={`music${selection?.kind === 'music' ? ' selected' : ''}`}
-                  style={{ width: `${Math.max(40, total * pxPerSec).toFixed(1)}px` }}
-                  onClick={() => select({ kind: 'music' })}
-                  aria-label={`Music: ${musicAsset.name}, volume ${Math.round(project.music.volume * 100)}%`}
-                >
-                  <Waveform projectId={project.id} assetId={musicAsset.id} className="music-wave" />
-                  <span className="music-meta">
-                    <span>{musicAsset.name}</span>
-                    <span className="badge">{Math.round(project.music.volume * 100)}%</span>
-                  </span>
-                </button>
-              ) : (
+            <div
+              className="tl-lane audio"
+              style={{ width: `${laneWidth.toFixed(1)}px` }}
+              ref={audioLaneRef}
+            >
+              {project.audioClips.length === 0 ? (
                 <span className="lane-ghost" style={{ left: 14 }}>
-                  {total > 0
-                    ? 'Music trims itself to the length of your cut — add an audio clip from the library.'
-                    : 'Music trims itself to the length of your cut.'}
+                  Source audio and music live here — add an audio clip from the media shelf.
                 </span>
+              ) : (
+                project.audioClips.map((clip, index) => {
+                  const placed = layoutResult.audio[index]
+                  const asset = assetsById.get(clip.assetId)
+                  if (!placed || !asset) return null
+                  const selected = selection?.kind === 'audio' && selection.id === clip.id
+                  const isMusic = clip.role === 'music'
+                  return (
+                    <button
+                      key={clip.id}
+                      type="button"
+                      className={`music${isMusic ? '' : ' source'}${clip.muted ? ' muted' : ''}${selected ? ' selected' : ''}${draggingId === clip.id ? ' dragging' : ''}`}
+                      data-audio-id={clip.id}
+                      style={{
+                        left: `${(placed.start * pxPerSec).toFixed(1)}px`,
+                        width: `${Math.max(18, placed.duration * pxPerSec).toFixed(1)}px`,
+                      }}
+                      onPointerDown={(event) => startAudioPointer(event, clip.id)}
+                      onClick={() => select({ kind: 'audio', id: clip.id })}
+                      aria-label={`${isMusic ? 'Music' : 'Audio'}: ${asset.name}${clip.muted ? ', muted' : ''}, volume ${Math.round(clip.volume * 100)}%`}
+                    >
+                      <Waveform
+                        projectId={project.id}
+                        assetId={clip.assetId}
+                        className="music-wave"
+                      />
+                      <span className="music-meta">
+                        <span className="clip-name">{asset.name}</span>
+                        <span className="badge">{isMusic ? 'Music' : 'Source'}</span>
+                        <span className="badge">
+                          {clip.muted ? 'Muted' : `${Math.round(clip.volume * 100)}%`}
+                        </span>
+                      </span>
+                    </button>
+                  )
+                })
               )}
+              {dropIndicator?.lane === 'audio' ? (
+                <span
+                  className="drop-indicator"
+                  style={{ left: `${(dropIndicator.time * pxPerSec).toFixed(1)}px` }}
+                />
+              ) : null}
             </div>
           </div>
 

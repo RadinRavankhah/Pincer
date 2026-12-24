@@ -15,7 +15,15 @@ export function StatusBar() {
   if (!project) return null
 
   const total = layout(project).total
+  const hasContent = total > 0
   const shotCount = project.shots.length
+  const audioCount = project.audioClips.length
+  const contentLabel =
+    shotCount > 0
+      ? `${shotCount} shot${shotCount === 1 ? '' : 's'}`
+      : audioCount > 0
+        ? `${audioCount} audio clip${audioCount === 1 ? '' : 's'}`
+        : 'Text & captions'
   const saveLabel =
     saveState === 'saving' ? 'Saving…' : saveState === 'error' ? "Couldn't save" : 'Saved'
   const pathText = joinDisplayPath(prettyPath(projectsDir), folderDisplayName(folder, project.name))
@@ -33,20 +41,20 @@ export function StatusBar() {
         <span className="sb-path-text">{pathText}</span>
       </span>
       <span className="sb-info">
-        {shotCount > 0
-          ? `${shotCount} shot${shotCount === 1 ? '' : 's'} · ${fmtTC(total)} · ${project.canvas.ratio}`
+        {hasContent
+          ? `${contentLabel} · ${fmtTC(total)} · ${project.canvas.ratio}`
           : 'No clips yet'}
       </span>
       <button
         type="button"
         className="hood-btn"
         ref={hoodButtonRef}
-        disabled={shotCount === 0}
+        disabled={!hasContent}
         aria-haspopup="dialog"
         aria-expanded={hoodOpen}
         title={
-          shotCount === 0
-            ? 'Add a clip to see the ffmpeg command'
+          !hasContent
+            ? 'Add a clip, audio, text or caption to see the ffmpeg command'
             : 'See the exact ffmpeg command this edit will run'
         }
         onClick={() => setHoodOpen((open) => !open)}
@@ -54,7 +62,7 @@ export function StatusBar() {
         <span>Under the hood</span>
         <kbd>⌃</kbd>
       </button>
-      {hoodOpen && hoodButtonRef.current && shotCount > 0 ? (
+      {hoodOpen && hoodButtonRef.current && hasContent ? (
         <HoodPopover anchor={hoodButtonRef.current} onClose={() => setHoodOpen(false)} />
       ) : null}
     </footer>

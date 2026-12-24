@@ -255,6 +255,9 @@ kbd {
   background-color: #efece5;
   background-size: 100% 80%;
 }
+.music.source {
+  background-color: #dfe9f7;
+}
 .music-meta {
   text-shadow: none;
 }

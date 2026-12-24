@@ -1,5 +1,7 @@
 import {
   type Asset,
+  addMusicClipToProject,
+  addShotToProject,
   type CaptionCue,
   clamp,
   type ExportPresetId,
@@ -8,16 +10,20 @@ import {
   LOOK_RANGES,
   type LookValues,
   layout,
-  MIN_SHOT_SOURCE,
   makeLook,
+  moveAudioClipTo,
+  moveShotTo,
+  muteAudioClip,
   newId,
   type Project,
   presetMatches,
   RATIO_IDS,
   type RatioId,
+  removeAudioClipFromProject,
   removeShotFromProject,
-  reorderShot as reorderShotOperation,
   type Shot,
+  setAudioClipVolume as setAudioClipVolumeOperation,
+  setShotPitch,
   setShotSpeed,
   setShotTransition,
   shotAtTime,
@@ -28,6 +34,7 @@ import {
   transitionDef,
   trimShotAt,
   trimShot as trimShotOperation,
+  unlinkAudio as unlinkAudioOperation,
 } from '@pincer/shared'
 import { create } from 'zustand'
 import { fitCuesToCut } from '../lib/captions'
@@ -85,18 +92,22 @@ interface ProjectStoreState {
   trimShot(shotId: string, edge: 'in' | 'out', sourceDelta: number): boolean
   trimAt(shotId: string, edge: 'in' | 'out', time: number): boolean
   splitAt(time: number): string | null
-  reorderShot(shotId: string, targetIndex: number): boolean
+  moveShot(shotId: string, start: number): boolean
+  moveAudioClip(audioClipId: string, start: number): boolean
+  removeAudioClip(audioClipId: string): void
   setSpeed(shotId: string, speed: number): boolean
   setPitch(shotId: string, pitch: boolean): boolean
   setTransition(shotId: string, transition: TransitionId | null): boolean
   setMusic(asset: Asset): boolean
   clearMusic(): void
+  setAudioClipVolume(audioClipId: string, volume: number): boolean
+  setAudioClipMuted(audioClipId: string, muted: boolean): boolean
+  unlinkAudioClip(audioClipId: string): boolean
   setRatio(ratio: RatioId): boolean
   setLookPreset(shotId: string, preset: string, scope: LookScope): boolean
   setLookValue(shotId: string, key: LookKey, value: number, scope: LookScope): boolean
   resetLook(shotId: string, scope: LookScope): boolean
   setOriginalVolume(volume: number): boolean
-  setMusicVolume(volume: number): boolean
   setDucking(enabled: boolean): boolean
   setNormalize(enabled: boolean): boolean
   addText(time: number): boolean
@@ -118,22 +129,6 @@ interface ProjectStoreState {
   markSaved(rev: number, updatedAt: string, savedDoc: Project): void
   markError(message: string): void
   rebaseFromServer(server: Project): void
-}
-
-function makeShot(asset: Asset): Shot | null {
-  if (asset.kind !== 'video') return null
-  const duration = Math.round(asset.duration * 1000) / 1000
-  if (!(duration >= MIN_SHOT_SOURCE)) return null
-  return {
-    id: newId('s'),
-    assetId: asset.id,
-    srcIn: 0,
-    srcOut: duration,
-    speed: 1,
-    pitch: true,
-    look: { preset: 'Original', ...makeLook('Original') },
-    transition: null,
-  }
 }
 
 export const useProjectStore = create<ProjectStoreState>((set, get) => ({
@@ -321,12 +316,11 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   },
 
   addShot(asset) {
-    const shot = makeShot(asset)
-    if (!shot) return false
+    let created = false
     get().edit((draft) => {
-      draft.shots.push(shot)
+      created = Boolean(addShotToProject(draft, asset))
     }, `Added ${asset.name}`)
-    return true
+    return created
   },
 
   removeShot(shotId) {
@@ -365,12 +359,26 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     return rightId
   },
 
-  reorderShot(shotId, targetIndex) {
+  moveShot(shotId, start) {
     let changed = false
     get().edit((draft) => {
-      changed = reorderShotOperation(draft, shotId, targetIndex)
-    }, 'Reordered shots')
+      changed = moveShotTo(draft, shotId, start)
+    }, 'Moved shot')
     return changed
+  },
+
+  moveAudioClip(audioClipId, start) {
+    let changed = false
+    get().edit((draft) => {
+      changed = moveAudioClipTo(draft, audioClipId, start)
+    }, 'Moved audio clip')
+    return changed
+  },
+
+  removeAudioClip(audioClipId) {
+    get().edit((draft) => {
+      removeAudioClipFromProject(draft, audioClipId)
+    }, 'Removed audio clip')
   },
 
   setSpeed(shotId, speed) {
@@ -385,10 +393,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     let changed = false
     get().edit(
       (draft) => {
-        const shot = draft.shots.find((candidate) => candidate.id === shotId)
-        if (!shot || shot.pitch === pitch) return
-        shot.pitch = pitch
-        changed = true
+        changed = setShotPitch(draft, shotId, pitch)
       },
       pitch ? 'Kept audio pitch' : 'Changed audio pitch',
     )
@@ -408,16 +413,54 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
   setMusic(asset) {
     if (asset.kind !== 'audio') return false
+    const current = get().project
+    if (!current) return false
+    const total = layout(current).total
+    let created = false
     get().edit((draft) => {
-      draft.music = { assetId: asset.id, volume: 0.6 }
+      const clip = addMusicClipToProject(draft, asset, {
+        start: 0,
+        duration: total > 0 ? Math.min(asset.duration, total) : undefined,
+      })
+      created = Boolean(clip)
     }, 'Added music')
-    return true
+    return created
   },
 
   clearMusic() {
     get().edit((draft) => {
-      draft.music = null
+      draft.audioClips = draft.audioClips.filter((clip) => clip.role !== 'music')
     }, 'Removed music')
+  },
+
+  setAudioClipVolume(audioClipId, volume) {
+    let changed = false
+    get().edit(
+      (draft) => {
+        changed = setAudioClipVolumeOperation(draft, audioClipId, volume)
+      },
+      `Clip volume: ${Math.round(clamp(volume, 0, 1) * 100)}%`,
+    )
+    return changed
+  },
+
+  setAudioClipMuted(audioClipId, muted) {
+    let changed = false
+    get().edit(
+      (draft) => {
+        changed = muteAudioClip(draft, audioClipId, muted)
+      },
+      muted ? 'Muted audio' : 'Unmuted audio',
+    )
+    return changed
+  },
+
+  unlinkAudioClip(audioClipId) {
+    let changed = false
+    get().edit((draft) => {
+      changed = unlinkAudioOperation(draft, audioClipId)
+    }, 'Unlinked audio')
+    return changed
   },
 
   setExportPreset(presetId) {
@@ -521,20 +564,6 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     return true
   },
 
-  setMusicVolume(volume) {
-    const current = get().project
-    if (!current?.music || !Number.isFinite(volume)) return false
-    const next = Math.round(clamp(volume, 0, 1) * 1000) / 1000
-    if (current.music.volume === next) return false
-    get().edit(
-      (draft) => {
-        if (draft.music) draft.music.volume = next
-      },
-      `Music volume: ${Math.round(next * 100)}%`,
-    )
-    return true
-  },
-
   setDucking(enabled) {
     const current = get().project
     if (!current || current.sound.ducking === enabled) return false
@@ -561,12 +590,11 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
   addText(time) {
     const current = get().project
-    if (!current || current.shots.length === 0) return false
+    if (!current) return false
     const total = layout(current).total
-    if (total <= 0) return false
-    const start = Math.round(clamp(time, 0, Math.max(0, total - 0.5)) * 1000) / 1000
-    // Floor the end: rounding up can overshoot a trim-derived fractional total and fail validation.
-    const end = Math.floor(Math.min(total, start + 5) * 1000) / 1000
+    const start =
+      total <= 0 ? 0 : Math.round(clamp(time, 0, Math.max(0, total - 0.5)) * 1000) / 1000
+    const end = total <= 0 ? 5 : Math.floor(Math.min(total, start + 5) * 1000) / 1000
     get().edit((draft) => {
       draft.text = {
         text: 'Your words here',
@@ -576,7 +604,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
         x: 0.5,
         y: 0.76,
         start,
-        end: end > start ? end : total,
+        end: end > start ? end : Math.max(start + 0.3, total),
       }
     }, 'Added text overlay')
     return true
@@ -653,7 +681,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     const current = get().project
     if (!current) return false
     const total = layout(current).total
-    const fitted = fitCuesToCut(cues, total)
+    const fitted = total > 0 ? fitCuesToCut(cues, total) : [...cues]
     if (fitted.length === 0) return false
     const nextStyle =
       style && TEXT_STYLE_IDS.includes(style) ? style : (current.captions?.style ?? 'Clean')

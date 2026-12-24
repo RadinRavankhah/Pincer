@@ -219,12 +219,8 @@ export function Library() {
         <button
           type="button"
           className="lib-row"
-          disabled={uploading || project.shots.length === 0}
-          title={
-            project.shots.length === 0
-              ? 'Add a shot to the cut first'
-              : 'Add a text overlay at the playhead'
-          }
+          disabled={uploading}
+          title="Add a text overlay at the playhead"
           onClick={addTextAtPlayhead}
         >
           <span className="row-ico">
@@ -236,7 +232,7 @@ export function Library() {
         <button
           type="button"
           className="lib-row"
-          disabled={uploading || importingCaptions || project.shots.length === 0}
+          disabled={uploading || importingCaptions}
           title="Import captions from an .srt or .vtt file"
           onClick={() => captionInputRef.current?.click()}
         >

@@ -54,7 +54,7 @@ export function exportEstimate(
   const fast = fastEligible(scoped)
   const reasons = encodeReasons(project)
   let seconds = 0
-  if (total > 0 && project.shots.length > 0) {
+  if (total > 0) {
     if (fast) {
       seconds = total * 0.12 + 1.2
     } else {

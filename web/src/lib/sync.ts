@@ -22,7 +22,7 @@ export function userContentFingerprint(project: Project): string {
       hasAudio: asset.hasAudio,
     })),
     shots: project.shots,
-    music: project.music,
+    audioClips: project.audioClips,
     sound: project.sound,
     text: project.text,
     captions: project.captions,

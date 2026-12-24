@@ -1,5 +1,6 @@
 import {
   type Asset,
+  type AudioClip,
   clamp,
   fmtDur,
   fmtTC,
@@ -295,8 +296,8 @@ function ProjectInspector({ project }: { project: Project }) {
         </div>
 
         <p className="sec-note">
-          Select a shot to trim, look or sound it. Every control here changes both the preview and
-          the exported file; preview transitions and ducking are approximate.
+          Select a shot or audio clip to trim, look or sound it. Every control here changes both the
+          preview and the exported file; preview transitions and ducking are approximate.
         </p>
       </div>
     </>
@@ -486,7 +487,6 @@ function LookControls({ project, shot }: { project: Project; shot: Shot }) {
 
 function SoundControls({ project, showOriginal }: { project: Project; showOriginal: boolean }) {
   const setOriginalVolume = useProjectStore((s) => s.setOriginalVolume)
-  const setMusicVolume = useProjectStore((s) => s.setMusicVolume)
   const setDucking = useProjectStore((s) => s.setDucking)
   const setNormalize = useProjectStore((s) => s.setNormalize)
   const beginGesture = useProjectStore((s) => s.beginGesture)
@@ -514,26 +514,6 @@ function SoundControls({ project, showOriginal }: { project: Project; showOrigin
         </div>
       ) : null}
       <div className="sec">
-        <div className="sec-title">Music</div>
-        <RangeControl
-          label="Music volume"
-          value={project.music?.volume ?? 0}
-          display={project.music ? `${Math.round(project.music.volume * 100)}%` : 'No music'}
-          disabled={!project.music}
-          onChange={setMusicVolume}
-          onGestureStart={() => beginGesture('Music volume')}
-          onGesture={(value) => {
-            gestureEdit((draft) => {
-              if (draft.music) draft.music.volume = round3(clamp(value, 0, 1))
-            })
-          }}
-          onGestureEnd={endGesture}
-        />
-        {!project.music ? (
-          <p className="sec-note">Add an audio clip from the media shelf to set a music level.</p>
-        ) : null}
-      </div>
-      <div className="sec">
         <label className="check">
           <input
             type="checkbox"
@@ -542,7 +522,7 @@ function SoundControls({ project, showOriginal }: { project: Project; showOrigin
           />
           <span>
             Lower music under voices
-            <small>The music dips by a fixed 40% in preview while a shot with audio plays.</small>
+            <small>Music dips by a fixed 40% in preview while an unmuted source clip plays.</small>
           </span>
         </label>
         <label className="check" style={{ marginTop: 12 }}>
@@ -557,7 +537,7 @@ function SoundControls({ project, showOriginal }: { project: Project; showOrigin
           </span>
         </label>
         <p className="sec-note">
-          Preview ducking is approximate; the exported file uses real sidechain compression.
+          Ducking applies to music clips; the exported file uses real sidechain compression.
         </p>
       </div>
     </>
@@ -572,12 +552,15 @@ function ShotInspector({ project, shot }: { project: Project; shot: Shot }) {
   const placed = layout(project).shots[project.shots.findIndex((item) => item.id === shot.id)]
   const asset = project.assets.find((candidate) => candidate.id === shot.assetId)
   const index = project.shots.findIndex((item) => item.id === shot.id)
+  const isImage = asset?.kind === 'image'
+  const hasSound = asset?.kind === 'video' && asset.hasAudio
   const tabs: Array<[InspectorTab, string]> = [
     ['trim', 'Trim'],
-    ['speed', 'Speed'],
+    ...(isImage ? [] : ([['speed', 'Speed']] as Array<[InspectorTab, string]>)),
     ['look', 'Look'],
-    ['sound', 'Sound'],
+    ...(hasSound ? ([['sound', 'Sound']] as Array<[InspectorTab, string]>) : []),
   ]
+  const activeTab: InspectorTab = tabs.some(([id]) => id === tab) ? tab : 'trim'
 
   function handleRemove() {
     removeSelectedShot()
@@ -599,8 +582,8 @@ function ShotInspector({ project, shot }: { project: Project; shot: Shot }) {
             key={id}
             type="button"
             role="tab"
-            aria-selected={tab === id}
-            className={tab === id ? 'on' : ''}
+            aria-selected={activeTab === id}
+            className={activeTab === id ? 'on' : ''}
             onClick={() => setTab(id)}
           >
             {label}
@@ -608,53 +591,81 @@ function ShotInspector({ project, shot }: { project: Project; shot: Shot }) {
         ))}
       </div>
       <div className="insp-body">
-        {tab === 'trim' ? (
+        {activeTab === 'trim' ? (
           <>
             <div className="sec">
-              <div className="trim-readout">
-                <div className="trim-cell">
-                  <div className="k">Starts at</div>
-                  <div className="v">{fmtTC(shot.srcIn)}</div>
+              {isImage ? (
+                <div className="trim-readout">
+                  <div className="trim-cell">
+                    <div className="k">Starts on timeline</div>
+                    <div className="v">{fmtTC(shot.start)}</div>
+                  </div>
+                  <div className="trim-cell">
+                    <div className="k">Length</div>
+                    <div className="v">{fmtDur(placed?.duration ?? 0)}</div>
+                  </div>
+                  <div className="trim-cell">
+                    <div className="k">Ends on timeline</div>
+                    <div className="v">{fmtTC((placed?.start ?? 0) + (placed?.duration ?? 0))}</div>
+                  </div>
+                  <div className="trim-cell">
+                    <div className="k">Fit</div>
+                    <div className="v">Cover crop</div>
+                  </div>
                 </div>
-                <div className="trim-cell">
-                  <div className="k">Ends at</div>
-                  <div className="v">{fmtTC(shot.srcOut)}</div>
+              ) : (
+                <div className="trim-readout">
+                  <div className="trim-cell">
+                    <div className="k">Starts at</div>
+                    <div className="v">{fmtTC(shot.srcIn)}</div>
+                  </div>
+                  <div className="trim-cell">
+                    <div className="k">Ends at</div>
+                    <div className="v">{fmtTC(shot.srcOut)}</div>
+                  </div>
+                  <div className="trim-cell">
+                    <div className="k">On the cut</div>
+                    <div className="v">{fmtDur(placed?.duration ?? 0)}</div>
+                  </div>
+                  <div className="trim-cell">
+                    <div className="k">Source</div>
+                    <div className="v">{fmtDur(asset?.duration ?? 0)}</div>
+                  </div>
                 </div>
-                <div className="trim-cell">
-                  <div className="k">On the cut</div>
-                  <div className="v">{fmtDur(placed?.duration ?? 0)}</div>
-                </div>
-                <div className="trim-cell">
-                  <div className="k">Source</div>
-                  <div className="v">{fmtDur(asset?.duration ?? 0)}</div>
-                </div>
-              </div>
+              )}
             </div>
-            <div className="sec">
-              <div className="sec-title">Trim at the playhead</div>
-              <div className="btn-row">
-                <button
-                  type="button"
-                  className="btn-secondary btn-sm"
-                  onClick={() => trimSelectedAt('in')}
-                  aria-keyshortcuts="I"
-                >
-                  Start here
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary btn-sm"
-                  onClick={() => trimSelectedAt('out')}
-                  aria-keyshortcuts="O"
-                >
-                  End here
-                </button>
-              </div>
+            {isImage ? (
               <p className="sec-note">
-                Or drag either edge of the shot on the timeline. <kbd>I</kbd> and <kbd>O</kbd> do
-                the same from the keyboard.
+                Drag either edge on the timeline to make the still shorter or longer. Stills are
+                cover-cropped to the canvas and have no speed or sound.
               </p>
-            </div>
+            ) : (
+              <div className="sec">
+                <div className="sec-title">Trim at the playhead</div>
+                <div className="btn-row">
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    onClick={() => trimSelectedAt('in')}
+                    aria-keyshortcuts="I"
+                  >
+                    Start here
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    onClick={() => trimSelectedAt('out')}
+                    aria-keyshortcuts="O"
+                  >
+                    End here
+                  </button>
+                </div>
+                <p className="sec-note">
+                  Or drag either edge of the shot on the timeline. <kbd>I</kbd> and <kbd>O</kbd> do
+                  the same from the keyboard.
+                </p>
+              </div>
+            )}
             <div className="sec">
               <div className="sec-title">Cut it in two</div>
               <button type="button" className="btn-secondary btn-block" onClick={splitAtPlayhead}>
@@ -669,7 +680,7 @@ function ShotInspector({ project, shot }: { project: Project; shot: Shot }) {
           </>
         ) : null}
 
-        {tab === 'speed' ? (
+        {activeTab === 'speed' && !isImage ? (
           <>
             <p className="sec-sentence">
               Speed makes the shot shorter or longer — the cut, and its sound, follow.
@@ -707,9 +718,11 @@ function ShotInspector({ project, shot }: { project: Project; shot: Shot }) {
           </>
         ) : null}
 
-        {tab === 'look' ? <LookControls project={project} shot={shot} /> : null}
+        {activeTab === 'look' ? <LookControls project={project} shot={shot} /> : null}
 
-        {tab === 'sound' ? <SoundControls project={project} showOriginal /> : null}
+        {activeTab === 'sound' && hasSound ? (
+          <SoundControls project={project} showOriginal />
+        ) : null}
       </div>
     </>
   )
@@ -741,8 +754,13 @@ function AssetInspector({ project, asset }: { project: Project; asset: Asset }) 
         added ? `${asset.name} added to the cut` : 'That clip is too short to add (under 0.3 s).',
       )
     } else if (asset.kind === 'audio') {
-      store.setMusic(asset)
-      pushToast(`${asset.name} added as the music bed`)
+      const added = store.setMusic(asset)
+      pushToast(
+        added ? `${asset.name} added as the music bed` : 'That audio clip could not be added.',
+      )
+    } else if (asset.kind === 'image') {
+      store.addShot(asset)
+      pushToast(`${asset.name} added as a still`)
     }
   }
 
@@ -820,18 +838,20 @@ function AssetInspector({ project, asset }: { project: Project; asset: Asset }) 
           <div className="path-line">{asset.file}</div>
         </div>
 
-        {asset.kind === 'video' || asset.kind === 'audio' ? (
-          <div className="sec">
-            <button
-              type="button"
-              className="btn-secondary btn-block"
-              onClick={addToCut}
-              disabled={uploading}
-            >
-              {asset.kind === 'video' ? 'Add to cut' : 'Use as music bed'}
-            </button>
-          </div>
-        ) : null}
+        <div className="sec">
+          <button
+            type="button"
+            className="btn-secondary btn-block"
+            onClick={addToCut}
+            disabled={uploading}
+          >
+            {asset.kind === 'video'
+              ? 'Add to cut'
+              : asset.kind === 'audio'
+                ? 'Use as music bed'
+                : 'Add still to cut'}
+          </button>
+        </div>
 
         <div className="sec">
           <button
@@ -843,7 +863,8 @@ function AssetInspector({ project, asset }: { project: Project; asset: Asset }) 
             {busy ? 'Removing…' : 'Remove clip'}
           </button>
           <p className="sec-note">
-            Unused clips can be removed. Once a clip is in the cut, remove its shots first.
+            Unused clips can be removed. Once a clip is in the cut, remove its shots or audio clips
+            first.
           </p>
         </div>
       </div>
@@ -851,44 +872,127 @@ function AssetInspector({ project, asset }: { project: Project; asset: Asset }) 
   )
 }
 
-function MusicInspector({ project }: { project: Project }) {
+function AudioClipInspector({ project, clip }: { project: Project; clip: AudioClip }) {
   const select = useEditorStore((s) => s.select)
-  const clearMusic = useProjectStore((s) => s.clearMusic)
+  const setAudioClipVolume = useProjectStore((s) => s.setAudioClipVolume)
+  const setAudioClipMuted = useProjectStore((s) => s.setAudioClipMuted)
+  const unlinkAudioClip = useProjectStore((s) => s.unlinkAudioClip)
+  const removeAudioClip = useProjectStore((s) => s.removeAudioClip)
+  const beginGesture = useProjectStore((s) => s.beginGesture)
+  const gestureEdit = useProjectStore((s) => s.gestureEdit)
+  const endGesture = useProjectStore((s) => s.endGesture)
   const undo = useProjectStore((s) => s.undo)
-  if (!project.music) return null
-  const asset = project.assets.find((candidate) => candidate.id === project.music?.assetId)
+  const asset = project.assets.find((candidate) => candidate.id === clip.assetId)
+  const timeline = layout(project)
+  const placed = timeline.audio[project.audioClips.findIndex((item) => item.id === clip.id)]
+  const linkedIndex = clip.linkedShotId
+    ? project.shots.findIndex((shot) => shot.id === clip.linkedShotId)
+    : -1
+  const isMusic = clip.role === 'music'
+  const source = project.assets.find((candidate) => candidate.id === clip.assetId)
+
   return (
     <>
       <div className="insp-head">
-        <div className="insp-eyebrow">Music bed</div>
-        <div className="insp-title">{asset?.name ?? 'Missing audio'}</div>
+        <div className="insp-eyebrow">{isMusic ? 'Music clip' : 'Source audio'}</div>
+        <div className="insp-title" title={asset?.name}>
+          {asset?.name ?? 'Missing audio'}
+        </div>
       </div>
       <div className="insp-body">
-        <SoundControls project={project} showOriginal={false} />
-        <p className="sec-note">
-          Music is trimmed to the length of your cut — change the cut and the music follows.
-        </p>
+        <div className="sec">
+          <div className="trim-readout">
+            <div className="trim-cell">
+              <div className="k">Starts</div>
+              <div className="v">{fmtTC(clip.start)}</div>
+            </div>
+            <div className="trim-cell">
+              <div className="k">Length</div>
+              <div className="v">{fmtTC(Math.max(0, (clip.srcOut - clip.srcIn) / clip.speed))}</div>
+            </div>
+          </div>
+          <p className="sec-note">
+            {placed
+              ? `On the audio track from ${fmtTC(placed.start)} to ${fmtTC(placed.end)}.`
+              : ''}
+            {!isMusic && linkedIndex >= 0
+              ? ` Following shot ${linkedIndex + 1}.`
+              : !isMusic
+                ? ' Unlinked — it stays where you put it.'
+                : ' On the music track, independent of the cut.'}
+          </p>
+        </div>
+        <div className="sec">
+          <RangeControl
+            label="Clip volume"
+            value={clip.volume}
+            display={`${Math.round(clip.volume * 100)}%`}
+            disabled={clip.muted}
+            onChange={(value) => setAudioClipVolume(clip.id, value)}
+            onGestureStart={() => beginGesture('Clip volume')}
+            onGesture={(value) => {
+              gestureEdit((draft) => {
+                const target = draft.audioClips.find((item) => item.id === clip.id)
+                if (target) target.volume = round3(clamp(value, 0, 1))
+              })
+            }}
+            onGestureEnd={endGesture}
+          />
+          <label className="check" style={{ marginTop: 10 }}>
+            <input
+              type="checkbox"
+              checked={clip.muted}
+              onChange={(event) => setAudioClipMuted(clip.id, event.target.checked)}
+            />
+            <span>
+              Mute this clip
+              <small>The clip stays in place and exports as silence.</small>
+            </span>
+          </label>
+          {isMusic ? (
+            <p className="sec-note">
+              Lower music under voices and loudness matching live in the project sound controls.
+            </p>
+          ) : source?.kind === 'video' ? (
+            <p className="sec-note">
+              The shot and its source audio move together until you unlink the audio.
+            </p>
+          ) : null}
+        </div>
+        {!isMusic && clip.linkedShotId ? (
+          <div className="sec">
+            <button
+              type="button"
+              className="btn-secondary btn-block"
+              onClick={() => unlinkAudioClip(clip.id)}
+            >
+              Unlink audio
+            </button>
+            <p className="sec-note">
+              Unlink first to keep this audio in place if you later remove the video shot.
+            </p>
+          </div>
+        ) : null}
         <div className="sec">
           <button
             type="button"
             className="btn-danger btn-block"
             onClick={() => {
-              clearMusic()
+              removeAudioClip(clip.id)
               select(null)
-              pushToast('Music removed', {
+              pushToast(isMusic ? 'Music clip removed' : 'Audio clip removed', {
                 actionLabel: 'Undo',
                 onAction: () => undo(),
               })
             }}
           >
-            Remove music
+            {isMusic ? 'Remove music clip' : 'Remove audio clip'}
           </button>
         </div>
       </div>
     </>
   )
 }
-
 function TextInspector({ project }: { project: Project }) {
   const text = project.text
   const select = useEditorStore((s) => s.select)
@@ -1211,9 +1315,10 @@ export function Inspector() {
     ) : (
       <ProjectInspector project={project} />
     )
-  } else if (selection.kind === 'music') {
-    body = project.music ? (
-      <MusicInspector project={project} />
+  } else if (selection.kind === 'audio') {
+    const clip = project.audioClips.find((item) => item.id === selection.id)
+    body = clip ? (
+      <AudioClipInspector project={project} clip={clip} />
     ) : (
       <ProjectInspector project={project} />
     )

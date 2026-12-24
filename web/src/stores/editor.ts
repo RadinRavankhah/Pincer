@@ -6,7 +6,7 @@ export type InspectorTab = 'trim' | 'speed' | 'look' | 'sound'
 export type Selection =
   | { kind: 'shot'; id: string }
   | { kind: 'asset'; id: string }
-  | { kind: 'music' }
+  | { kind: 'audio'; id: string }
   | { kind: 'text' }
   | { kind: 'caption' }
   | null

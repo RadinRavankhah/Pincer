@@ -20,8 +20,8 @@ export function seekPlayhead(seconds: number): void {
 
 export function togglePlayback(): void {
   const project = useProjectStore.getState().project
-  if (!project || project.shots.length === 0) {
-    pushToast('Add a shot to the cut first')
+  if (!project || layout(project).total <= 0) {
+    pushToast('Add a clip, audio, text or caption first')
     return
   }
   const player = getActivePlayer()
