@@ -65,11 +65,11 @@ export function MediaCard({ project, asset, selected }: MediaCardProps) {
 
   return (
     <article
-      className={`media-card media-item${asset.kind === 'audio' ? ' audio' : ''}${selected ? ' selected' : ''}`}
+      className={`media-card media-row${asset.kind === 'audio' ? ' audio' : ''}${selected ? ' selected' : ''}`}
     >
       <button
         type="button"
-        className="media-pick"
+        className="media-main"
         onClick={() => select({ kind: 'asset', id: asset.id })}
         aria-label={`Select ${asset.name}`}
         aria-pressed={selected}
@@ -83,14 +83,15 @@ export function MediaCard({ project, asset, selected }: MediaCardProps) {
               onPointerLeave={() => setFrame(0)}
             />
           ) : (
-            <div className="media-thumb placeholder">
-              <span>
-                {asset.sprite.state === 'failed' ? 'Preview failed' : 'Preparing preview…'}
-              </span>
+            <div
+              className="media-thumb placeholder"
+              title={asset.sprite.state === 'failed' ? 'Preview failed' : 'Preparing preview'}
+            >
+              <span>{asset.sprite.state === 'failed' ? 'No preview' : 'Preparing…'}</span>
             </div>
           )
         ) : asset.kind === 'audio' ? (
-          <div className="media-thumb wave-thumb">
+          <div className="media-thumb wave-thumb" aria-hidden="true">
             <Waveform projectId={project.id} assetId={asset.id} className="lib-wave" />
           </div>
         ) : (
@@ -98,17 +99,12 @@ export function MediaCard({ project, asset, selected }: MediaCardProps) {
             <img src={mediaUrl(project.id, asset.id, 'file')} alt="" loading="lazy" />
           </div>
         )}
-        <div className="media-name" title={asset.name}>
-          {asset.name}
-        </div>
-        <div className="media-sub">
-          <span>{meta}</span>
-          {asset.kind === 'video' &&
-          asset.proxy.state !== 'ready' &&
-          asset.proxy.state !== 'none' ? (
-            <span>{asset.proxy.state === 'failed' ? 'no proxy' : 'preview…'}</span>
-          ) : null}
-        </div>
+        <span className="media-info">
+          <span className="media-name" title={asset.name}>
+            {asset.name}
+          </span>
+          <span className="media-sub">{meta}</span>
+        </span>
       </button>
       {addable ? (
         <button
@@ -129,7 +125,9 @@ export function MediaCard({ project, asset, selected }: MediaCardProps) {
         >
           <PlusIcon />
         </button>
-      ) : null}
+      ) : (
+        <span className="media-row-end" aria-hidden="true" />
+      )}
     </article>
   )
 }

@@ -27,6 +27,21 @@ test('create, import, trim, look, text, export 1080p, reopen and verify persiste
   await createProjectUI(page, 'E2E Smoke')
   await importFixtures(page, ['sample-a.mp4', 'sample-b.mp4', 'music.m4a'])
   await waitForAssetsSettled(request, page, 'E2E Smoke')
+
+  // Library v2: grouped compact rows, type filter, search and reset.
+  await expect(page.locator('aside.library .media-card')).toHaveCount(3)
+  await expect(page.locator('aside.library .lib-group')).toHaveCount(2)
+  await page.getByRole('button', { name: /^Audio/ }).click()
+  await expect(page.locator('aside.library .media-card')).toHaveCount(1)
+  await expect(page.locator('aside.library')).toContainText('music.m4a')
+  await page.getByRole('button', { name: /^All/ }).click()
+  await expect(page.locator('aside.library .media-card')).toHaveCount(3)
+  await page.getByLabel('Search media').fill('sample-a')
+  await expect(page.locator('aside.library .media-card')).toHaveCount(1)
+  await expect(page.locator('aside.library')).toContainText('sample-a.mp4')
+  await page.getByLabel('Search media').fill('')
+  await expect(page.locator('aside.library .media-card')).toHaveCount(3)
+
   await page.getByRole('button', { name: 'Add sample-a.mp4 to the cut' }).click()
   await expect(page.locator('.clip')).toHaveCount(1)
   await page.getByRole('button', { name: 'Add sample-b.mp4 to the cut' }).click()
