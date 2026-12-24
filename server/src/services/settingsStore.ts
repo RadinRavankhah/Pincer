@@ -1,6 +1,7 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { z } from 'zod'
+import { renameWithRetry } from '../fsAtomic'
 
 export const SettingsSchema = z.object({
   lastOpenedProjectId: z.string().min(1).max(64).nullable(),
@@ -50,7 +51,7 @@ export async function openSettingsStore(filePath: string): Promise<SettingsStore
     await mkdir(dirname(filePath), { recursive: true })
     const tmp = `${filePath}.tmp`
     await writeFile(tmp, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
-    await rename(tmp, filePath)
+    await renameWithRetry(tmp, filePath)
   }
 
   return {

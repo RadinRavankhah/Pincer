@@ -300,8 +300,11 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
         }
         return undefined
       })
-    } catch {
-      // The project or asset was deleted while the job was running.
+    } catch (error) {
+      // A project/asset deleted mid-job is expected; anything else must not vanish silently.
+      if (!(error instanceof ApiError && error.statusCode === 404)) {
+        console.error('[pincer] media job update failed:', error)
+      }
     }
   }
 

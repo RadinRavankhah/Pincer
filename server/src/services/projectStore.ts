@@ -1,5 +1,5 @@
 import { type Dirent, existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   createEmptyProject,
@@ -12,6 +12,7 @@ import {
 } from '@pincer/shared'
 import type { ZodError } from 'zod'
 import { badRequest, conflict, notFound } from '../errors'
+import { renameWithRetry } from '../fsAtomic'
 import { assertSafeId } from '../paths'
 
 export interface ProjectSummary {
@@ -86,7 +87,7 @@ function invalidProject(error: ZodError) {
 async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
   const tmp = `${file}.tmp`
   await writeFile(tmp, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
-  await rename(tmp, file)
+  await renameWithRetry(tmp, file)
 }
 
 export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
