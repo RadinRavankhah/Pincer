@@ -13,6 +13,8 @@ Installers are attached to [GitHub Releases](https://github.com/RadinRavankhah/P
 - Installer: NSIS **assisted** install — asks where to install (any writable folder; the default per-user folder needs no admin); Start Menu + Desktop shortcuts.
 - Builds are currently **unsigned**, so SmartScreen may say “Unknown publisher” → **More info** → **Run anyway**.
 
+**Current release: v0.3.0** — Timeline v2 and Wave C timeline interactions (media drag/drop, unified drag/trim, snapping, zoom/scroll). See `docs/RELEASE_NOTES_v0.3.0.md` and the release asset checksum.
+
 Uninstalling keeps projects and settings unless you remove them yourself.
 
 **Upgrading from an older version:** you do **not** need to uninstall first. Keep the install directory at the existing/default location (the same app ID upgrades in place; your projects in `~/Pincer` and settings in `%APPDATA%/Pincer` are untouched). If you deliberately choose a **different** install folder, uninstall the old copy first so you don't end up with two copies/shortcuts.
@@ -120,7 +122,7 @@ Bump versions in `package.json`, `shared/package.json`, `server/package.json`, `
 - Re-run installer/upgrade (same directory → in-place upgrade without uninstall); projects and settings remain in `~/Pincer` and `%APPDATA%/Pincer`.
 - Show in folder: project folder, inspector and Export Done all call the server-resolved `/api/projects/:id/reveal`; Electron uses `shell.showItemInFolder`/`shell.openPath`; CLI fallback unit tests cover the exact Windows `/select,"<path>"` argument and failure responses.
 
-## Not in v0.2.x
+## Not in v0.3.x
 
 - macOS/Linux desktop builds
 - code signing certificate

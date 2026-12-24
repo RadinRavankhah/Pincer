@@ -1,7 +1,7 @@
 # Pincer feedback — capture & solution plan
 
 **Captured:** 2026-12-24, after trying the v0.2.0 Windows desktop build.
-**Status:** Wave A shipped in **v0.2.1** — **FB-01** (library redesign) and **FB-04** (Show in folder) are done; see [mockups/library-v2.png](mockups/library-v2.png) for the implemented library. Wave B (timeline v2 foundation) is implemented on `main` after v0.2.1: **FB-02** image stills, **FB-06** source audio clips + link/unlink, and **FB-07** absolute starts/gaps/non-video timelines are in the schema, builder, preview, timeline and exports. **FB-03** (media→timeline drag/drop) and the remaining **FB-05** interactions (unified drag for every element, zoom/scroll model) stay in Wave C; see *Wave B implementation notes* at the end of this file.
+**Status:** All report items are delivered. **v0.2.1 (Wave A)** shipped **FB-01** library v2 and **FB-04** Show in folder; see [mockups/library-v2.png](mockups/library-v2.png). **Wave B** landed the timeline v2 foundation: **FB-02** still images, **FB-06** source-audio clips + link/unlink, **FB-07** absolute starts/gaps/non-video timelines. **v0.3.0 (Wave C)** ships **FB-03** media→timeline drag/drop and **FB-05** unified drag/trim for every element plus the zoom/scroll model; see *Wave C implementation notes* at the end of this file.
 
 ## Report summary
 
@@ -91,7 +91,7 @@ Remove `image/*` from the import accept list and show a clear “Images aren't s
 
 ---
 
-## FB-03 — Drag from the media library to the timeline
+## FB-03 — Drag from the media library to the timeline — ✅ implemented in v0.3.0
 
 ### What it does today (observed)
 - `MediaCard` has **no** `draggable`, `onDragStart`, or pointer-drag handlers.
@@ -156,7 +156,7 @@ Remove `image/*` from the import accept list and show a clear “Images aren't s
 
 ---
 
-## FB-05 — Dragging elements on the timeline doesn't work — ◐ basic move/trim in Wave B, unified gestures in Wave C
+## FB-05 — Dragging elements on the timeline doesn't work — ✅ implemented in v0.3.0
 
 ### What the code does today (observed)
 - `Timeline.tsx` has pointer gestures for:
@@ -355,3 +355,14 @@ This likely spans more than one release: **v0.2.1** can ship FB-04 (and FB-01 if
 - **Preview (`web/src/lib/playerMath.ts`, `player.ts`):** pooled video + image slots (`image` assets render `<img>` cover), audio-voice pool keyed per clip (`<audio>` per active source/music clip, muted source vids, linked chains join by active windows, `volume` / `originalVolume` / `music × 0.4` ducking approximation, mute respected), gaps/non-visual cuts show a black frame with `--preview` status, text-only timelines preview text over black.
 - **UI:** Timeline V1 renders stills with image art, transitions only on touching seams, A1 renders all audio clips positioned with waveform + `Music`/`Source` + volume/mute badges; basic drag-to-position for shots and audio clips; Inspector has a Clip inspector (unlink, volume, mute, remove) and image-specific shot tabs (no Speed/Sound); Library offers `+`/still add for images; export/under-the-hood/status/transport gates accept any timeline content.
 - **Verification:** shared 119, server 127, web 42 tests; `pnpm smoke:ffmpeg` 8/8 real exports (incl. gap + still, audio-only, text-only, muted, fast copy); `pnpm e2e` 7 specs incl. new `07-timeline-v2` (stills preview, linked/unlinked audio, delete cascade, black gap, mixed 720p export, audio-only MP3, text-only MP4).
+
+---
+
+## Wave C implementation notes (v0.3.0)
+
+- **Shared edit rules (`shared/src/editing.ts`):** `trimAudioClip` trims unlinked source/music clips on either edge (source bounds + 0.3 s minimum, linked clips refuse independent trims); `addSourceAudioClipToProject` adds a video's audio-only clip (`role:'source'`, `linkedShotId:null`); `moveTextTo` / `trimText` move or trim the text overlay (0.1 s minimum); `moveCaptionCue` / `trimCaptionCue` move or trim a single cue while staying inside its neighbours. Web store adds matching labelled actions (`moveText`, `trimText`, `moveCaptionCue`, `trimCaptionCue`, `trimAudioClip`, `addShotAt`, `addAudioAt`) and the snap helper `snapTimelineTime` (edges/playhead/0 first, 7 px magnet, otherwise 0.1 s grid).
+- **Zoom/scroll model (`components/Timeline.tsx`, `stores/editor.ts`):** default is a stable **24 px/s**; `zoom: number | null` (`null` = default, explicit slider 4–240, −/×1.3/+ and **Fit** = `(viewWidth − 24) / total`). The lane is `max(total × px + 80, viewWidth)` wide and scrolls horizontally; edits never rescale under the pointer, and switching projects returns to default. Empty timeline shows lane hints; ruler/timecode/lane all use the same absolute mapping (`data-pps`, `data-total` e2e hooks).
+- **Unified gestures:** every movable block (shot, audio clip, text block, caption cue) drags horizontally with a 5 px threshold, grab cursor, `.tl-move-ghost` outline and `.tl-drag-tip` timecode tooltip; snapping uses the shared snap candidates (all other starts/ends, playhead, 0, grid); drop commits one labelled action (one undo); **Esc**/pointercancel cancels without mutation; edges near the scroll area auto-scroll. Trim handles on video, stills (both edges, extending up to 300 s), unlinked audio, text, and caption cues run inside `beginGesture/gestureEdit/endGesture`; linked source audio intentionally has no separate handles until **Unlink audio**. Text/caption blocks stay clamped to neighbouring cues. Shift+←/→ nudges the selected clip/audio/text by 0.1 s and Alt+Shift+←/→ by 1 s (shortcuts card updated). Still clips keep their look dot even in compact widths.
+- **Media → timeline drag/drop (`lib/mediaDrag.ts` + Timeline):** pointer drag starts from a library row (not the `+` button) after 6 px, with a floating chip (thumbnail/kind glyph, name, planned duration/kind) and `body.dragging-media`. Drops resolve the lane under the pointer: the video lane accepts video/images (`DEFAULT_STILL_DURATION` for images), the audio lane accepts audio and video-with-audio (as an unlinked source clip). Drop time snaps to edges/playhead/0.1 s; a valid drop shows `.media-drop-ghost`, a collision shows `.media-drop-ghost.invalid` and commits nothing; Esc cancels by emitting a cancel event; drops commit `addShotAt` / `addAudioAt` (single history entry, toast, linked audio created for video shots) and blank space beyond the end becomes a gap. Edge auto-scroll runs during library drags.
+- **Overlay visibility fix:** adding text at a ruler-placed playhead could produce `playheadSec = 4.199997…` vs rounded `text.start = 4.2` and hide the overlay; Viewer comparisons (text, captions, subscription updates) now allow a 1 ms epsilon.
+- **Verification:** shared `editing.test.ts` adds freeform-edit cases; web `editingActions.test.ts` + `timelineMath.test.ts` cover store actions and snapping; `scripts/e2e/08-wave-c.spec.mjs` drives real pointer drag/drop (valid, invalid, Esc), media/SRT fixtures, unified drags/trims, snapping, unlink-follow behaviour, Esc cancel, single undo, zoom-in overflow + wheel scroll + Fit; `06-perf` asserts default 24 px/s overflow and 100-clip drag; `07-timeline-v2` uses `data-pps` for ruler seeks. Final gates: `pnpm check` clean, **298 tests / 38 files**, **8/8 e2e**, **8/8 smoke:ffmpeg**; local `Pincer-Setup-0.3.0.exe` (175.1 MB) + `SHA256SUMS.txt` built, `pnpm desktop:smoke` OK (1920×1080 h264+aac, 2.00 s, bundled binaries).
