@@ -1,5 +1,13 @@
 import { makeLook } from '../src/looks'
-import type { Asset, Captions, Project, Shot, ShotLook, TextOverlay } from '../src/project'
+import type {
+  Asset,
+  AudioClip,
+  Captions,
+  Project,
+  Shot,
+  ShotLook,
+  TextOverlay,
+} from '../src/project'
 
 export const NOW = '2026-12-20T10:00:00.000Z'
 
@@ -21,6 +29,25 @@ export function videoAsset(over: Partial<Asset> = {}): Asset {
     hasAudio: true,
     proxy: { state: 'ready', file: '.cache/proxy-a_coast.mp4' },
     sprite: { state: 'ready', cols: 10, rows: 1, file: '.cache/sprite-a_coast.jpg' },
+    waveform: { state: 'none' },
+    ...over,
+  }
+}
+
+export function imageAsset(over: Partial<Asset> = {}): Asset {
+  return {
+    id: 'a_still',
+    kind: 'image',
+    name: 'still.png',
+    file: 'media/still.png',
+    sizeBytes: 2_100_000,
+    duration: 0,
+    width: 1200,
+    height: 800,
+    fps: 0,
+    hasAudio: false,
+    proxy: { state: 'none' },
+    sprite: { state: 'none', cols: 0, rows: 0 },
     waveform: { state: 'none' },
     ...over,
   }
@@ -49,12 +76,47 @@ export function shot(over: Partial<Shot> = {}): Shot {
   return {
     id: 's_1',
     assetId: 'a_coast',
+    start: 0,
     srcIn: 0.8,
     srcOut: 12.6,
     speed: 1,
     pitch: true,
     look: lookFor('Original'),
     transition: null,
+    ...over,
+  }
+}
+
+export function sourceClip(over: Partial<AudioClip> = {}): AudioClip {
+  return {
+    id: 'src_s_1',
+    assetId: 'a_coast',
+    role: 'source',
+    start: 0,
+    srcIn: 0.8,
+    srcOut: 12.6,
+    speed: 1,
+    pitch: true,
+    volume: 1,
+    muted: false,
+    linkedShotId: 's_1',
+    ...over,
+  }
+}
+
+export function audioClip(over: Partial<AudioClip> = {}): AudioClip {
+  return {
+    id: 'ac_music',
+    assetId: 'a_music',
+    role: 'music',
+    start: 0,
+    srcIn: 0,
+    srcOut: 20,
+    speed: 1,
+    pitch: true,
+    volume: 0.6,
+    muted: false,
+    linkedShotId: null,
     ...over,
   }
 }
@@ -78,10 +140,10 @@ export const SAMPLE_TEXT: TextOverlay = {
   end: 6.8,
 }
 
-/** Mirrors the clickable prototype's sample cut (before the camera paths etc. are materialised). */
+/** Mirrors the old sample cut on the v2 absolute timeline (starts already include transitions). */
 export function sampleProject(): Project {
   return {
-    version: 1,
+    version: 2,
     id: 'p_sample0001',
     rev: 7,
     name: 'Untitled cut',
@@ -107,17 +169,51 @@ export function sampleProject(): Project {
       audioAsset(),
     ],
     shots: [
-      shot({ id: 's_1', assetId: 'a_coast', srcIn: 0.8, srcOut: 12.6 }),
+      shot({ id: 's_1', assetId: 'a_coast', start: 0, srcIn: 0.8, srcOut: 12.6 }),
       shot({
         id: 's_2',
         assetId: 'a_board',
+        start: 11.2,
         srcIn: 1.2,
         srcOut: 9.5,
         transition: 'crossfade',
       }),
-      shot({ id: 's_3', assetId: 'a_roof', srcIn: 0.4, srcOut: 12.8 }),
+      shot({ id: 's_3', assetId: 'a_roof', start: 19.5, srcIn: 0.4, srcOut: 12.8 }),
     ],
-    music: { assetId: 'a_music', volume: 0.32 },
+    audioClips: [
+      sourceClip({
+        id: 'src_s_1',
+        assetId: 'a_coast',
+        start: 0,
+        srcIn: 0.8,
+        srcOut: 12.6,
+        linkedShotId: 's_1',
+      }),
+      sourceClip({
+        id: 'src_s_2',
+        assetId: 'a_board',
+        start: 11.2,
+        srcIn: 1.2,
+        srcOut: 9.5,
+        linkedShotId: 's_2',
+      }),
+      sourceClip({
+        id: 'src_s_3',
+        assetId: 'a_roof',
+        start: 19.5,
+        srcIn: 0.4,
+        srcOut: 12.8,
+        linkedShotId: 's_3',
+      }),
+      audioClip({
+        id: 'ac_music',
+        assetId: 'a_music',
+        start: 0,
+        srcIn: 0,
+        srcOut: 31.9,
+        volume: 0.32,
+      }),
+    ],
     sound: { originalVolume: 0.8, ducking: true, normalize: false },
     text: SAMPLE_TEXT,
     captions: { style: 'Clean', cues: SAMPLE_CUES },
@@ -125,10 +221,10 @@ export function sampleProject(): Project {
   }
 }
 
-/** A cut with nothing to re-encode: one clean trim, 16:9, default audio, MP4 1080p. */
+/** A cut with nothing to re-encode: one clean trim at 0, 16:9, default linked audio, MP4 1080p. */
 export function cleanProject(): Project {
   return {
-    version: 1,
+    version: 2,
     id: 'p_clean0001',
     rev: 0,
     name: 'Clean cut',
@@ -136,8 +232,17 @@ export function cleanProject(): Project {
     updatedAt: NOW,
     canvas: { ratio: '16:9', fps: 30, ratioChanged: false },
     assets: [videoAsset()],
-    shots: [shot({ id: 's_1', srcIn: 1, srcOut: 6 })],
-    music: null,
+    shots: [shot({ id: 's_1', start: 0, srcIn: 1, srcOut: 6 })],
+    audioClips: [
+      sourceClip({
+        id: 'src_s_1',
+        assetId: 'a_coast',
+        start: 0,
+        srcIn: 1,
+        srcOut: 6,
+        linkedShotId: 's_1',
+      }),
+    ],
     sound: { originalVolume: 1, ducking: false, normalize: false },
     text: null,
     captions: null,

@@ -66,9 +66,9 @@ exports[`command snapshots > sample project as GIF 1`] = `
     "[0:v]trim=start=0:end=11.8,setpts=PTS-STARTPTS,fps=30,scale=854:480:force_original_aspect_ratio=increase,crop=854:480,setsar=1,format=yuv420p[v0];
 [1:v]trim=start=0:end=8.3,setpts=PTS-STARTPTS,fps=30,scale=854:480:force_original_aspect_ratio=increase,crop=854:480,setsar=1,format=yuv420p[v1];
 [2:v]trim=start=0:end=12.4,setpts=PTS-STARTPTS,fps=30,scale=854:480:force_original_aspect_ratio=increase,crop=854:480,setsar=1,format=yuv420p[v2];
-[v0][v1]xfade=transition=fade:duration=0.6:offset=11.2[vjoin1];
-[vjoin1][v2]concat=n=2:v=1:a=0[vjoin2];
-[vjoin2]drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize=31:fontcolor=0xF2ECDF:x=(w-text_w)*0.5:y=(h-text_h)*0.21:shadowcolor=black@0.6:shadowx=2:shadowy=2,subtitles=captions.ass[vout];
+[v0][v1]xfade=transition=fade:duration=0.6:offset=11.2[vrun0s1];
+[vrun0s1][v2]concat=n=2:v=1:a=0[vrun0s2];
+[vrun0s2]drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize=31:fontcolor=0xF2ECDF:x=(w-text_w)*0.5:y=(h-text_h)*0.21:shadowcolor=black@0.6:shadowx=2:shadowy=2,subtitles=captions.ass[vout];
 [vout]fps=12,split[gpal0][gpal1];
 [gpal0]palettegen=stats_mode=diff[gpal];
 [gpal1][gpal]paletteuse=dither=bayer[gifout]",
@@ -112,9 +112,9 @@ Dialogue: 0,0:00:25.00,0:00:27.10,Default,,0,0,0,,Same day, three views.
   "filterGraph": "[0:v]trim=start=0:end=11.8,setpts=PTS-STARTPTS,fps=30,scale=854:480:force_original_aspect_ratio=increase,crop=854:480,setsar=1,format=yuv420p[v0];
 [1:v]trim=start=0:end=8.3,setpts=PTS-STARTPTS,fps=30,scale=854:480:force_original_aspect_ratio=increase,crop=854:480,setsar=1,format=yuv420p[v1];
 [2:v]trim=start=0:end=12.4,setpts=PTS-STARTPTS,fps=30,scale=854:480:force_original_aspect_ratio=increase,crop=854:480,setsar=1,format=yuv420p[v2];
-[v0][v1]xfade=transition=fade:duration=0.6:offset=11.2[vjoin1];
-[vjoin1][v2]concat=n=2:v=1:a=0[vjoin2];
-[vjoin2]drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize=31:fontcolor=0xF2ECDF:x=(w-text_w)*0.5:y=(h-text_h)*0.21:shadowcolor=black@0.6:shadowx=2:shadowy=2,subtitles=captions.ass[vout];
+[v0][v1]xfade=transition=fade:duration=0.6:offset=11.2[vrun0s1];
+[vrun0s1][v2]concat=n=2:v=1:a=0[vrun0s2];
+[vrun0s2]drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize=31:fontcolor=0xF2ECDF:x=(w-text_w)*0.5:y=(h-text_h)*0.21:shadowcolor=black@0.6:shadowx=2:shadowy=2,subtitles=captions.ass[vout];
 [vout]fps=12,split[gpal0][gpal1];
 [gpal0]palettegen=stats_mode=diff[gpal];
 [gpal1][gpal]paletteuse=dither=bayer[gifout]",
@@ -149,18 +149,26 @@ exports[`command snapshots > sample project as MP3 1`] = `
     "12.80",
     "-i",
     "media/rooftop-dusk.mp4",
+    "-ss",
+    "0.00",
+    "-to",
+    "31.90",
     "-i",
     "media/music-bed.mp3",
     "-filter_complex",
-    "[0:a]atrim=start=0:end=11.8,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[a0];
-[1:a]atrim=start=0:end=8.3,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[a1];
-[2:a]atrim=start=0:end=12.4,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[a2];
-[a0][a1]acrossfade=d=0.6:c1=tri:c2=tri[ajoin1];
-[ajoin1][a2]concat=n=2:v=0:a=1[ajoin2];
-[3:a]atrim=start=0:end=31.9,asetpts=PTS-STARTPTS,volume=0.32,aresample=48000,aformat=channel_layouts=stereo[mus];
-[ajoin2]asplit=2[voice][sc];
-[mus][sc]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=350[duck];
-[voice][duck]amix=inputs=2:duration=first:normalize=0[amix];
+    "[0:a]atrim=start=0:end=11.8,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[aBase0];
+[1:a]atrim=start=0:end=8.3,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[aBase1];
+[2:a]atrim=start=0:end=12.4,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[aBase2];
+[aBase0][aBase1]acrossfade=d=0.6:c1=tri:c2=tri[arun0s1];
+[arun0s1][aBase2]concat=n=2:v=0:a=1[arun0s2];
+[arun0s2]adelay=0:all=1[arunD0];
+[3:a]atrim=start=0:end=31.9,asetpts=PTS-STARTPTS,volume=0.32,aresample=48000,aformat=channel_layouts=stereo[aBase3];
+[aBase3]adelay=0:all=1[adelay3];
+[arunD0]apad=whole_dur=31.9,atrim=start=0:end=31.9,asetpts=PTS-STARTPTS[voicePad0];
+[adelay3]apad=whole_dur=31.9,atrim=start=0:end=31.9,asetpts=PTS-STARTPTS[musicPad0];
+[voicePad0]asplit=2[voiceKeep][voiceSc];
+[musicPad0][voiceSc]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=350[duck];
+[voiceKeep][duck]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[amix];
 [amix]alimiter=limit=0.95[aout]",
     "-map",
     "[aout]",
@@ -175,15 +183,19 @@ exports[`command snapshots > sample project as MP3 1`] = `
   ],
   "extraFiles": [],
   "fast": false,
-  "filterGraph": "[0:a]atrim=start=0:end=11.8,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[a0];
-[1:a]atrim=start=0:end=8.3,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[a1];
-[2:a]atrim=start=0:end=12.4,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[a2];
-[a0][a1]acrossfade=d=0.6:c1=tri:c2=tri[ajoin1];
-[ajoin1][a2]concat=n=2:v=0:a=1[ajoin2];
-[3:a]atrim=start=0:end=31.9,asetpts=PTS-STARTPTS,volume=0.32,aresample=48000,aformat=channel_layouts=stereo[mus];
-[ajoin2]asplit=2[voice][sc];
-[mus][sc]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=350[duck];
-[voice][duck]amix=inputs=2:duration=first:normalize=0[amix];
+  "filterGraph": "[0:a]atrim=start=0:end=11.8,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[aBase0];
+[1:a]atrim=start=0:end=8.3,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[aBase1];
+[2:a]atrim=start=0:end=12.4,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[aBase2];
+[aBase0][aBase1]acrossfade=d=0.6:c1=tri:c2=tri[arun0s1];
+[arun0s1][aBase2]concat=n=2:v=0:a=1[arun0s2];
+[arun0s2]adelay=0:all=1[arunD0];
+[3:a]atrim=start=0:end=31.9,asetpts=PTS-STARTPTS,volume=0.32,aresample=48000,aformat=channel_layouts=stereo[aBase3];
+[aBase3]adelay=0:all=1[adelay3];
+[arunD0]apad=whole_dur=31.9,atrim=start=0:end=31.9,asetpts=PTS-STARTPTS[voicePad0];
+[adelay3]apad=whole_dur=31.9,atrim=start=0:end=31.9,asetpts=PTS-STARTPTS[musicPad0];
+[voicePad0]asplit=2[voiceKeep][voiceSc];
+[musicPad0][voiceSc]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=350[duck];
+[voiceKeep][duck]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[amix];
 [amix]alimiter=limit=0.95[aout]",
   "outputName": "untitled-cut.mp3",
   "presetId": "mp3",
@@ -216,25 +228,51 @@ exports[`command snapshots > sample project full render at MP4 1080p 1`] = `
     "12.80",
     "-i",
     "media/rooftop-dusk.mp4",
+    "-ss",
+    "0.80",
+    "-to",
+    "12.60",
+    "-i",
+    "media/coastline.mp4",
+    "-ss",
+    "1.20",
+    "-to",
+    "9.50",
+    "-i",
+    "media/boardwalk.mov",
+    "-ss",
+    "0.40",
+    "-to",
+    "12.80",
+    "-i",
+    "media/rooftop-dusk.mp4",
+    "-ss",
+    "0.00",
+    "-to",
+    "31.90",
     "-i",
     "media/music-bed.mp3",
     "-filter_complex",
     "[0:v]trim=start=0:end=11.8,setpts=PTS-STARTPTS,fps=30,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1,format=yuv420p[v0];
 [1:v]trim=start=0:end=8.3,setpts=PTS-STARTPTS,fps=30,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1,format=yuv420p[v1];
 [2:v]trim=start=0:end=12.4,setpts=PTS-STARTPTS,fps=30,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1,format=yuv420p[v2];
-[v0][v1]xfade=transition=fade:duration=0.6:offset=11.2[vjoin1];
-[vjoin1][v2]concat=n=2:v=1:a=0[vjoin2];
-[0:a]atrim=start=0:end=11.8,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[a0];
-[1:a]atrim=start=0:end=8.3,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[a1];
-[2:a]atrim=start=0:end=12.4,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[a2];
-[a0][a1]acrossfade=d=0.6:c1=tri:c2=tri[ajoin1];
-[ajoin1][a2]concat=n=2:v=0:a=1[ajoin2];
-[3:a]atrim=start=0:end=31.9,asetpts=PTS-STARTPTS,volume=0.32,aresample=48000,aformat=channel_layouts=stereo[mus];
-[ajoin2]asplit=2[voice][sc];
-[mus][sc]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=350[duck];
-[voice][duck]amix=inputs=2:duration=first:normalize=0[amix];
+[v0][v1]xfade=transition=fade:duration=0.6:offset=11.2[vrun0s1];
+[vrun0s1][v2]concat=n=2:v=1:a=0[vrun0s2];
+[3:a]atrim=start=0:end=11.8,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[aBase0];
+[4:a]atrim=start=0:end=8.3,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[aBase1];
+[5:a]atrim=start=0:end=12.4,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[aBase2];
+[aBase0][aBase1]acrossfade=d=0.6:c1=tri:c2=tri[arun0s1];
+[arun0s1][aBase2]concat=n=2:v=0:a=1[arun0s2];
+[arun0s2]adelay=0:all=1[arunD0];
+[6:a]atrim=start=0:end=31.9,asetpts=PTS-STARTPTS,volume=0.32,aresample=48000,aformat=channel_layouts=stereo[aBase3];
+[aBase3]adelay=0:all=1[adelay3];
+[arunD0]apad=whole_dur=31.9,atrim=start=0:end=31.9,asetpts=PTS-STARTPTS[voicePad0];
+[adelay3]apad=whole_dur=31.9,atrim=start=0:end=31.9,asetpts=PTS-STARTPTS[musicPad0];
+[voicePad0]asplit=2[voiceKeep][voiceSc];
+[musicPad0][voiceSc]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=350[duck];
+[voiceKeep][duck]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[amix];
 [amix]alimiter=limit=0.95[aout];
-[vjoin2]drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize=69:fontcolor=0xF2ECDF:x=(w-text_w)*0.5:y=(h-text_h)*0.21:shadowcolor=black@0.6:shadowx=2:shadowy=2,subtitles=captions.ass[vout]",
+[vrun0s2]drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize=69:fontcolor=0xF2ECDF:x=(w-text_w)*0.5:y=(h-text_h)*0.21:shadowcolor=black@0.6:shadowx=2:shadowy=2,subtitles=captions.ass[vout]",
     "-map",
     "[vout]",
     "-map",
@@ -290,19 +328,23 @@ Dialogue: 0,0:00:25.00,0:00:27.10,Default,,0,0,0,,Same day, three views.
   "filterGraph": "[0:v]trim=start=0:end=11.8,setpts=PTS-STARTPTS,fps=30,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1,format=yuv420p[v0];
 [1:v]trim=start=0:end=8.3,setpts=PTS-STARTPTS,fps=30,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1,format=yuv420p[v1];
 [2:v]trim=start=0:end=12.4,setpts=PTS-STARTPTS,fps=30,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1,format=yuv420p[v2];
-[v0][v1]xfade=transition=fade:duration=0.6:offset=11.2[vjoin1];
-[vjoin1][v2]concat=n=2:v=1:a=0[vjoin2];
-[0:a]atrim=start=0:end=11.8,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[a0];
-[1:a]atrim=start=0:end=8.3,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[a1];
-[2:a]atrim=start=0:end=12.4,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[a2];
-[a0][a1]acrossfade=d=0.6:c1=tri:c2=tri[ajoin1];
-[ajoin1][a2]concat=n=2:v=0:a=1[ajoin2];
-[3:a]atrim=start=0:end=31.9,asetpts=PTS-STARTPTS,volume=0.32,aresample=48000,aformat=channel_layouts=stereo[mus];
-[ajoin2]asplit=2[voice][sc];
-[mus][sc]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=350[duck];
-[voice][duck]amix=inputs=2:duration=first:normalize=0[amix];
+[v0][v1]xfade=transition=fade:duration=0.6:offset=11.2[vrun0s1];
+[vrun0s1][v2]concat=n=2:v=1:a=0[vrun0s2];
+[3:a]atrim=start=0:end=11.8,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[aBase0];
+[4:a]atrim=start=0:end=8.3,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[aBase1];
+[5:a]atrim=start=0:end=12.4,asetpts=PTS-STARTPTS,volume=0.8,aresample=48000,aformat=channel_layouts=stereo[aBase2];
+[aBase0][aBase1]acrossfade=d=0.6:c1=tri:c2=tri[arun0s1];
+[arun0s1][aBase2]concat=n=2:v=0:a=1[arun0s2];
+[arun0s2]adelay=0:all=1[arunD0];
+[6:a]atrim=start=0:end=31.9,asetpts=PTS-STARTPTS,volume=0.32,aresample=48000,aformat=channel_layouts=stereo[aBase3];
+[aBase3]adelay=0:all=1[adelay3];
+[arunD0]apad=whole_dur=31.9,atrim=start=0:end=31.9,asetpts=PTS-STARTPTS[voicePad0];
+[adelay3]apad=whole_dur=31.9,atrim=start=0:end=31.9,asetpts=PTS-STARTPTS[musicPad0];
+[voicePad0]asplit=2[voiceKeep][voiceSc];
+[musicPad0][voiceSc]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=350[duck];
+[voiceKeep][duck]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[amix];
 [amix]alimiter=limit=0.95[aout];
-[vjoin2]drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize=69:fontcolor=0xF2ECDF:x=(w-text_w)*0.5:y=(h-text_h)*0.21:shadowcolor=black@0.6:shadowx=2:shadowy=2,subtitles=captions.ass[vout]",
+[vrun0s2]drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize=69:fontcolor=0xF2ECDF:x=(w-text_w)*0.5:y=(h-text_h)*0.21:shadowcolor=black@0.6:shadowx=2:shadowy=2,subtitles=captions.ass[vout]",
   "outputName": "untitled-cut.mp4",
   "presetId": "mp4-1080",
 }
@@ -328,15 +370,21 @@ exports[`command snapshots > vertical 720p with zoomin transition, 2x speed and 
     "4.00",
     "-i",
     "media/second.mp4",
+    "-ss",
+    "1.00",
+    "-to",
+    "6.00",
+    "-i",
+    "media/coastline.mp4",
     "-filter_complex",
     "[0:v]trim=start=0:end=5,setpts=PTS-STARTPTS,fps=30,eq=brightness=0.08:contrast=1.06:saturation=1.12,colorbalance=rs=0.18:bs=-0.15,vignette=PI/7.2,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,format=yuv420p[v0];
 [1:v]trim=start=0:end=4,setpts=PTS-STARTPTS,setpts=0.5*PTS,fps=30,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,format=yuv420p[v1];
-[v0][v1]xfade=transition=zoomin:duration=0.6:offset=4.4[vjoin1];
-[0:a]atrim=start=0:end=5,asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo[a0];
-[1:a]atrim=start=0:end=4,asetpts=PTS-STARTPTS,asetrate=96000,aresample=48000,aformat=channel_layouts=stereo[a1];
-[a0][a1]acrossfade=d=0.6:c1=tri:c2=tri[ajoin1];
-[ajoin1]alimiter=limit=0.95[aout];
-[vjoin1]drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize=82:fontcolor=0xFFFFFF:x=(w-text_w)*0.5:y=(h-text_h)*0.5:box=1:boxcolor=0x2B4BDB@1:boxborderw=18[vout]",
+[v0][v1]xfade=transition=zoomin:duration=0.6:offset=4.4[vrun0s1];
+[2:a]atrim=start=0:end=5,asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo[aBase0];
+[aBase0]adelay=0:all=1[adelay0];
+[adelay0]apad=whole_dur=6.4,atrim=start=0:end=6.4,asetpts=PTS-STARTPTS[voicePad0];
+[voicePad0]alimiter=limit=0.95[aout];
+[vrun0s1]drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize=82:fontcolor=0xFFFFFF:x=(w-text_w)*0.5:y=(h-text_h)*0.5:box=1:boxcolor=0x2B4BDB@1:boxborderw=18[vout]",
     "-map",
     "[vout]",
     "-map",
@@ -368,12 +416,12 @@ exports[`command snapshots > vertical 720p with zoomin transition, 2x speed and 
   "fast": false,
   "filterGraph": "[0:v]trim=start=0:end=5,setpts=PTS-STARTPTS,fps=30,eq=brightness=0.08:contrast=1.06:saturation=1.12,colorbalance=rs=0.18:bs=-0.15,vignette=PI/7.2,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,format=yuv420p[v0];
 [1:v]trim=start=0:end=4,setpts=PTS-STARTPTS,setpts=0.5*PTS,fps=30,scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,format=yuv420p[v1];
-[v0][v1]xfade=transition=zoomin:duration=0.6:offset=4.4[vjoin1];
-[0:a]atrim=start=0:end=5,asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo[a0];
-[1:a]atrim=start=0:end=4,asetpts=PTS-STARTPTS,asetrate=96000,aresample=48000,aformat=channel_layouts=stereo[a1];
-[a0][a1]acrossfade=d=0.6:c1=tri:c2=tri[ajoin1];
-[ajoin1]alimiter=limit=0.95[aout];
-[vjoin1]drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize=82:fontcolor=0xFFFFFF:x=(w-text_w)*0.5:y=(h-text_h)*0.5:box=1:boxcolor=0x2B4BDB@1:boxborderw=18[vout]",
+[v0][v1]xfade=transition=zoomin:duration=0.6:offset=4.4[vrun0s1];
+[2:a]atrim=start=0:end=5,asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo[aBase0];
+[aBase0]adelay=0:all=1[adelay0];
+[adelay0]apad=whole_dur=6.4,atrim=start=0:end=6.4,asetpts=PTS-STARTPTS[voicePad0];
+[voicePad0]alimiter=limit=0.95[aout];
+[vrun0s1]drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize=82:fontcolor=0xFFFFFF:x=(w-text_w)*0.5:y=(h-text_h)*0.5:box=1:boxcolor=0x2B4BDB@1:boxborderw=18[vout]",
   "outputName": "reel-test.mp4",
   "presetId": "mp4-720",
 }

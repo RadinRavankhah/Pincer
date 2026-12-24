@@ -147,6 +147,24 @@ function asset(
   }
 }
 
+function imageAsset(id: string, name: string): Asset {
+  return {
+    id,
+    kind: 'image',
+    name,
+    file: `media/${name}`,
+    sizeBytes: 50_000,
+    duration: 0,
+    width: 640,
+    height: 360,
+    fps: 0,
+    hasAudio: false,
+    proxy: { state: 'none' },
+    sprite: { state: 'none', cols: 0, rows: 0 },
+    waveform: { state: 'none' },
+  }
+}
+
 interface Expectation {
   video: boolean
   audio: boolean
@@ -154,6 +172,39 @@ interface Expectation {
   height?: number
   duration?: number
   tolerance?: number
+  /** Average RGB mean of a sampled frame at this time must be near zero (black gap). */
+  blackAt?: number
+  /** Average RGB mean of a sampled frame at this time must be clearly above black. */
+  nonBlackAt?: number
+}
+
+function frameMean(file: string, time: number, cwd: string): number {
+  const result = spawnSync(
+    FFMPEG,
+    [
+      '-v',
+      'error',
+      '-ss',
+      time.toFixed(3),
+      '-i',
+      file,
+      '-frames:v',
+      '1',
+      '-vf',
+      'scale=32:18',
+      '-f',
+      'rawvideo',
+      '-pix_fmt',
+      'rgb24',
+      '-',
+    ],
+    { cwd, maxBuffer: 4 * 1024 * 1024 },
+  )
+  const data = result.stdout
+  if (result.status !== 0 || !data || data.length === 0) return Number.NaN
+  let sum = 0
+  for (const value of data) sum += value
+  return sum / data.length
 }
 
 function runCase(label: string, project: Project, expected: Expectation): void {
@@ -193,6 +244,17 @@ function runCase(label: string, project: Project, expected: Expectation): void {
       )
     }
   }
+  const outputPath = join(dir, result.outputName)
+  if (expected.blackAt !== undefined) {
+    const mean = frameMean(outputPath, expected.blackAt, dir)
+    if (!(mean < 12))
+      problems.push(`frame@${expected.blackAt} mean=${mean.toFixed(1)} (want black)`)
+  }
+  if (expected.nonBlackAt !== undefined) {
+    const mean = frameMean(outputPath, expected.nonBlackAt, dir)
+    if (!(mean > 24))
+      problems.push(`frame@${expected.nonBlackAt} mean=${mean.toFixed(1)} (want picture)`)
+  }
   if (problems.length > 0) {
     failures += 1
     console.error(`✗ ${label}: ${problems.join('; ')}`)
@@ -226,9 +288,51 @@ generate(
   ],
   'music.mp3',
 )
+generate(
+  [
+    '-y',
+    '-hide_banner',
+    '-loglevel',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=c=0x4F8A8B:s=640x360:rate=30',
+    '-frames:v',
+    '1',
+    join(mediaDir, 'still.png'),
+  ],
+  'still.png',
+)
 
 // ── projects ─────────────────────────────────────────────────────────────────
 const base = createEmptyProject({ id: 'p_smoke', name: 'Smoke test', now: STAMP })
+
+const fullShots = [
+  {
+    id: 's_1',
+    assetId: 'a_v1',
+    start: 0,
+    srcIn: 0.2,
+    srcOut: 1.6,
+    speed: 1.5,
+    pitch: true,
+    look: { preset: 'Golden hour', ...makeLook('Golden hour') },
+    transition: null,
+  },
+  {
+    id: 's_2',
+    assetId: 'a_v2',
+    start: 0.333333,
+    srcIn: 0.1,
+    srcOut: 1.5,
+    speed: 2,
+    pitch: false,
+    look: { preset: 'Original', ...makeLook('Original') },
+    transition: 'crossfade' as const,
+  },
+]
+const fullTotal = layout({ shots: fullShots }).total
 
 const full: Project = {
   ...base,
@@ -240,29 +344,48 @@ const full: Project = {
     asset('a_v2', 'v2.mp4', 'video', 3),
     asset('a_music', 'music.mp3', 'audio', 4),
   ],
-  shots: [
+  shots: fullShots,
+  audioClips: [
     {
-      id: 's_1',
+      id: 'ac_s1',
       assetId: 'a_v1',
+      role: 'source',
+      start: 0,
       srcIn: 0.2,
       srcOut: 1.6,
       speed: 1.5,
       pitch: true,
-      look: { preset: 'Golden hour', ...makeLook('Golden hour') },
-      transition: null,
+      volume: 1,
+      muted: false,
+      linkedShotId: 's_1',
     },
     {
-      id: 's_2',
+      id: 'ac_s2',
       assetId: 'a_v2',
+      role: 'source',
+      start: 0.333333,
       srcIn: 0.1,
       srcOut: 1.5,
       speed: 2,
       pitch: false,
-      look: { preset: 'Original', ...makeLook('Original') },
-      transition: 'crossfade',
+      volume: 1,
+      muted: false,
+      linkedShotId: 's_2',
+    },
+    {
+      id: 'ac_music',
+      assetId: 'a_music',
+      role: 'music',
+      start: 0,
+      srcIn: 0,
+      srcOut: fullTotal,
+      speed: 1,
+      pitch: true,
+      volume: 0.3,
+      muted: false,
+      linkedShotId: null,
     },
   ],
-  music: { assetId: 'a_music', volume: 0.3 },
   sound: { originalVolume: 0.8, ducking: true, normalize: true },
   text: {
     text: "It's 5:00 — 100% café",
@@ -285,12 +408,28 @@ const clean: Project = {
     {
       id: 's_1',
       assetId: 'a_v1',
+      start: 0,
       srcIn: 1.0,
       srcOut: 2.5,
       speed: 1,
       pitch: true,
       look: { preset: 'Original', ...makeLook('Original') },
       transition: null,
+    },
+  ],
+  audioClips: [
+    {
+      id: 'ac_s1',
+      assetId: 'a_v1',
+      role: 'source',
+      start: 0,
+      srcIn: 1.0,
+      srcOut: 2.5,
+      speed: 1,
+      pitch: true,
+      volume: 1,
+      muted: false,
+      linkedShotId: 's_1',
     },
   ],
 }
@@ -303,6 +442,7 @@ const muted: Project = {
     {
       id: 's_1',
       assetId: 'a_mute',
+      start: 0,
       srcIn: 1.0,
       srcOut: 2.0,
       speed: 1,
@@ -311,20 +451,99 @@ const muted: Project = {
       transition: null,
     },
   ],
+  audioClips: [],
   export: { presetId: 'mp4-720' },
 }
 
+const gapStill: Project = {
+  ...base,
+  name: 'Smoke gap still',
+  export: { presetId: 'mp4-720' },
+  assets: [imageAsset('a_still', 'still.png'), asset('a_v2', 'v2.mp4', 'video', 3, false)],
+  shots: [
+    {
+      id: 's_still',
+      assetId: 'a_still',
+      start: 0,
+      srcIn: 0,
+      srcOut: 1,
+      speed: 1,
+      pitch: false,
+      look: { preset: 'Original', ...makeLook('Original') },
+      transition: null,
+    },
+    {
+      id: 's_v2',
+      assetId: 'a_v2',
+      start: 2,
+      srcIn: 0,
+      srcOut: 1,
+      speed: 1,
+      pitch: true,
+      look: { preset: 'Original', ...makeLook('Original') },
+      transition: null,
+    },
+  ],
+  audioClips: [],
+}
+
+const audioOnly: Project = {
+  ...base,
+  name: 'Smoke audio only',
+  export: { presetId: 'mp4-720' },
+  assets: [asset('a_music', 'music.mp3', 'audio', 4)],
+  shots: [],
+  audioClips: [
+    {
+      id: 'ac_music',
+      assetId: 'a_music',
+      role: 'music',
+      start: 1,
+      srcIn: 0,
+      srcOut: 2,
+      speed: 1,
+      pitch: true,
+      volume: 0.6,
+      muted: false,
+      linkedShotId: null,
+    },
+  ],
+}
+
+const textOnly: Project = {
+  ...base,
+  name: 'Smoke text only',
+  export: { presetId: 'mp4-720' },
+  shots: [],
+  audioClips: [],
+  text: {
+    text: 'Only words',
+    style: 'Clean',
+    size: 46,
+    color: '#F2ECDF',
+    x: 0.5,
+    y: 0.45,
+    start: 0,
+    end: 1,
+  },
+}
+
 // ── run ──────────────────────────────────────────────────────────────────────
-const fullTotal = layout(full).total
-runCase('full-mp4', full, {
+let totalCases = 0
+function smokeCase(label: string, project: Project, expected: Expectation): void {
+  totalCases += 1
+  runCase(label, project, expected)
+}
+
+smokeCase('full-mp4', full, {
   video: true,
   audio: true,
   width: 720,
   height: 1280,
   duration: fullTotal,
 })
-runCase('clean-fast', clean, { video: true, audio: true, duration: 1.5, tolerance: 0.4 })
-runCase('muted-silence', muted, {
+smokeCase('clean-fast', clean, { video: true, audio: true, duration: 1.5, tolerance: 0.4 })
+smokeCase('muted-silence', muted, {
   video: true,
   audio: true,
   width: 1280,
@@ -332,20 +551,46 @@ runCase('muted-silence', muted, {
   duration: 1.0,
   tolerance: 0.2,
 })
-runCase(
+smokeCase(
   'full-gif',
   { ...full, name: 'Smoke gif', export: { presetId: 'gif' } },
   { video: true, audio: false, width: 480, height: 854, duration: fullTotal, tolerance: 0.25 },
 )
-runCase(
+smokeCase(
   'full-mp3',
   { ...full, name: 'Smoke mp3', export: { presetId: 'mp3' } },
   { video: false, audio: true, duration: fullTotal, tolerance: 0.25 },
 )
+smokeCase('gap-still-mp4', gapStill, {
+  video: true,
+  audio: true,
+  width: 1280,
+  height: 720,
+  duration: 3,
+  tolerance: 0.25,
+  blackAt: 1.5,
+  nonBlackAt: 0.5,
+})
+smokeCase('audio-only-mp4', audioOnly, {
+  video: true,
+  audio: true,
+  width: 1280,
+  height: 720,
+  duration: 3,
+  tolerance: 0.25,
+})
+smokeCase('text-only-mp4', textOnly, {
+  video: true,
+  audio: true,
+  width: 1280,
+  height: 720,
+  duration: 1,
+  tolerance: 0.25,
+})
 
 if (failures > 0) {
   console.error(`\n${failures} smoke export(s) failed. Files kept at ${root}`)
   process.exit(1)
 }
 rmSync(root, { recursive: true, force: true })
-console.log('\nAll 5 real-ffmpeg smoke exports passed.')
+console.log(`\nAll ${totalCases} real-ffmpeg smoke exports passed.`)

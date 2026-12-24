@@ -39,6 +39,7 @@ describe('command snapshots', () => {
       shot({
         id: 's_2',
         assetId: 'a_second',
+        start: 4.4,
         srcIn: 0,
         srcOut: 4,
         speed: 2,
