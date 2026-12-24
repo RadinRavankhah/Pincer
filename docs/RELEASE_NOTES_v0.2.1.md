@@ -7,7 +7,7 @@
   - Grouped **Video / Audio / Images** sections with counts.
   - Sticky header with **Search media**, type filter chips (**All / Video / Audio / Images**), and item count.
   - The media list scrolls independently; the **Text & captions** actions stay pinned at the bottom.
-  - Long filenames truncate cleanly; preview in [`docs/mockups/library-v2.png`](mockups/library-v2.png).
+  - Long filenames truncate cleanly; preview in [the library screenshot](https://github.com/RadinRavankhah/Pincer/blob/v0.2.1/docs/mockups/library-v2.png).
 - **Show in folder fixed everywhere**
   - New server-resolved project reveal route (`/api/projects/:id/reveal`) so the UI never sends display-formatted folder names.
   - Windows Explorer now receives `/select,"<path>"` as one argument and uses the explicit system `explorer.exe`.
@@ -26,8 +26,9 @@
 - `pnpm test` — **293 tests / 38 files** green (includes new reveal invocation/route tests and library E2E assertions).
 - `pnpm build` — production web build.
 - `pnpm e2e` — **6/6 Playwright specs** green.
-- `pnpm desktop:build` — installer **175.1 MB**, SHA-256 `88e5638cf7a7e21b58e792b1f924f1b75d997b72bfad1a862591df038c1ac203`.
-- `pnpm desktop:smoke` — packaged app with PATH stripped of system ffmpeg exported **1920×1080 H.264 + AAC, 2.00 s** and quit cleanly.
+- Local `pnpm desktop:build` — installer **175.1 MB**; local checksum is in `desktop/release/SHA256SUMS.txt`. The GitHub Actions installer is built on CI and has its own attached `SHA256SUMS.txt` (use that for downloads).
+- `pnpm desktop:smoke` — packaged app with PATH stripped of system ffmpeg exported **1920×1080 H.264 + AAC, 2.00 s** and quit cleanly (verified locally and in CI).
+- GitHub Actions `desktop-release.yml` run for `v0.2.1` — **success** (build + smoke test + release asset upload).
 
 ## Install
 
@@ -39,4 +40,4 @@ The build is unsigned; SmartScreen may show **Unknown publisher → More info �
 
 ## Still planned (v0.3 — Timeline v2)
 
-Still images as timeline clips, media → timeline drag/drop, unified timeline dragging (move-in-time, text/music/audio clips), separate linked source-audio elements, gaps/non-video timelines, and the remaining Wave B/C work in [`docs/FEEDBACK.md`](FEEDBACK.md).
+Still images as timeline clips, media → timeline drag/drop, unified timeline dragging (move-in-time, text/music/audio clips), separate linked source-audio elements, gaps/non-video timelines, and the remaining Wave B/C work in [docs/FEEDBACK.md](https://github.com/RadinRavankhah/Pincer/blob/v0.2.1/docs/FEEDBACK.md).
