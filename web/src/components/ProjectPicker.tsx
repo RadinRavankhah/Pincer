@@ -8,7 +8,7 @@ import {
   deleteProjectById,
   messageOf,
   openProjectById,
-  revealFolder,
+  revealProjectsFolder,
 } from '../lib/projectActions'
 import { useSystemStore } from '../stores/system'
 import { pushToast } from '../stores/ui'
@@ -134,7 +134,7 @@ export function ProjectPicker() {
             <button
               type="button"
               className="btn-secondary btn-sm"
-              onClick={() => void revealFolder('.')}
+              onClick={() => void revealProjectsFolder()}
             >
               Show folder
             </button>

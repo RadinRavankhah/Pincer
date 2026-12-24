@@ -10,7 +10,9 @@ beforeEach(async () => {
   revealed = []
   server = await startTestServer({
     now: tickingClock(),
-    reveal: (target) => revealed.push(target),
+    reveal: (target) => {
+      revealed.push(target)
+    },
     canReveal: true,
   })
 })

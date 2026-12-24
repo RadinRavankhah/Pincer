@@ -7,12 +7,11 @@ import {
   type ExportStreamEvent,
   exportEventsUrl,
   getExportStatus,
-  revealPath,
   startExportJob,
 } from '../../lib/api'
 import { flushSave } from '../../lib/autosave'
 import { exportEstimate, exportResolution } from '../../lib/exportMath'
-import { messageOf } from '../../lib/projectActions'
+import { messageOf, revealProjectFile } from '../../lib/projectActions'
 import { useEditorStore } from '../../stores/editor'
 import { useProjectStore } from '../../stores/project'
 import { pushToast } from '../../stores/ui'
@@ -263,11 +262,7 @@ export function ExportSheet() {
   }
 
   async function handleReveal(relativePath: string) {
-    try {
-      await revealPath(relativePath)
-    } catch (caught) {
-      pushToast(messageOf(caught))
-    }
+    await revealProjectFile(relativePath)
   }
 
   useEffect(() => {

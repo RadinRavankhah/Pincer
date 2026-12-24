@@ -1,8 +1,9 @@
-import { stat } from 'node:fs/promises'
+import { mkdir, stat } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import type { AppContext } from '../app'
-import { notFound } from '../errors'
+import { ApiError, notFound } from '../errors'
 import { assertInside } from '../paths'
 
 const SettingsPatchBody = z.object({
@@ -31,9 +32,24 @@ export function registerSystemRoutes(app: FastifyInstance, ctx: AppContext): voi
     try {
       await stat(target)
     } catch {
-      throw notFound('not_found', 'That file is not there anymore.')
+      if (target === resolve(ctx.projectsDir)) {
+        // The projects root may not exist until the first project is created.
+        await mkdir(target, { recursive: true })
+      } else {
+        throw notFound('not_found', 'That file is not there anymore.')
+      }
     }
-    ctx.reveal(target)
+    try {
+      await ctx.reveal(target)
+    } catch (error) {
+      throw new ApiError(
+        500,
+        'reveal_failed',
+        error instanceof Error && error.message
+          ? `Could not open that folder: ${error.message}`
+          : 'Could not open that folder.',
+      )
+    }
     return { ok: true }
   })
 }

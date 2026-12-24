@@ -77,7 +77,7 @@ export function ExportDone({
           type="button"
           className="btn-secondary"
           style={{ flex: 1 }}
-          onClick={() => onReveal(`${displayFolder}/${done.file}`)}
+          onClick={() => onReveal(done.file)}
         >
           Show in folder
         </button>

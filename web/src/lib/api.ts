@@ -146,6 +146,14 @@ export async function revealPath(path: string): Promise<void> {
   await apiFetch('/api/system/reveal', jsonBody('POST', { path }))
 }
 
+/** Reveals the project folder itself, or a path relative to it (e.g. `exports/cut.mp4`). */
+export async function revealProjectPath(projectId: string, relativePath?: string): Promise<void> {
+  await apiFetch(
+    `/api/projects/${encodeURIComponent(projectId)}/reveal`,
+    jsonBody('POST', relativePath ? { relativePath } : {}),
+  )
+}
+
 export async function uploadAsset(
   projectId: string,
   file: File,

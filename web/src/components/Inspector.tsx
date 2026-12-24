@@ -22,7 +22,7 @@ import { mediaUrl } from '../lib/api'
 import { removeSelectedShot, splitAtPlayhead, trimSelectedAt } from '../lib/editingCommands'
 import { fmtBytes, joinDisplayPath, prettyPath, signedPct } from '../lib/format'
 import { importCaptionFile } from '../lib/inspectorCommands'
-import { removeAssetById, revealFolder } from '../lib/projectActions'
+import { removeAssetById, revealProjectFolder } from '../lib/projectActions'
 import { type InspectorTab, useEditorStore } from '../stores/editor'
 import { type LookKey, useProjectStore } from '../stores/project'
 import { useSystemStore } from '../stores/system'
@@ -281,12 +281,12 @@ function ProjectInspector({ project }: { project: Project }) {
           <div className="path-line" title={pathText}>
             {pathText}
           </div>
-          {canReveal && folder ? (
+          {canReveal ? (
             <div className="btn-row">
               <button
                 type="button"
                 className="btn-secondary btn-sm"
-                onClick={() => void revealFolder(folder)}
+                onClick={() => void revealProjectFolder()}
               >
                 Show folder
               </button>

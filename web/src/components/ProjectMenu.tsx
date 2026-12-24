@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { closeProjectToPicker, deleteProjectById, revealFolder } from '../lib/projectActions'
+import { closeProjectToPicker, deleteProjectById, revealProjectFolder } from '../lib/projectActions'
 import { useProjectStore } from '../stores/project'
 import { useSystemStore } from '../stores/system'
 import { pushToast, useUiStore } from '../stores/ui'
@@ -11,7 +11,6 @@ interface ProjectMenuProps {
 
 export function ProjectMenu({ anchor, onClose }: ProjectMenuProps) {
   const project = useProjectStore((s) => s.project)
-  const folder = useProjectStore((s) => s.folder)
   const rename = useProjectStore((s) => s.rename)
   const canReveal = useSystemStore((s) => s.canReveal)
   const setShortcutsOpen = useUiStore((s) => s.setShortcutsOpen)
@@ -59,11 +58,7 @@ export function ProjectMenu({ anchor, onClose }: ProjectMenuProps) {
   }
 
   async function handleShowFolder() {
-    if (!folder) {
-      pushToast('This project folder has not been located yet.')
-      return
-    }
-    await revealFolder(folder)
+    await revealProjectFolder()
     onClose()
   }
 

@@ -10,6 +10,7 @@ import {
   deleteProject,
   getProject,
   revealPath,
+  revealProjectPath,
   uploadAsset,
 } from './api'
 import { flushSave } from './autosave'
@@ -106,9 +107,35 @@ export async function deleteProjectById(id: string): Promise<boolean> {
   return true
 }
 
-export async function revealFolder(folder: string): Promise<void> {
+export async function revealProjectsFolder(): Promise<void> {
   try {
-    await revealPath(folder)
+    await revealPath('.')
+  } catch (error) {
+    pushToast(messageOf(error))
+  }
+}
+
+export async function revealProjectFolder(): Promise<void> {
+  const project = useProjectStore.getState().project
+  if (!project) {
+    pushToast('Open a project first.')
+    return
+  }
+  try {
+    await revealProjectPath(project.id)
+  } catch (error) {
+    pushToast(messageOf(error))
+  }
+}
+
+export async function revealProjectFile(relativePath: string): Promise<void> {
+  const project = useProjectStore.getState().project
+  if (!project) {
+    pushToast('Open a project first.')
+    return
+  }
+  try {
+    await revealProjectPath(project.id, relativePath)
   } catch (error) {
     pushToast(messageOf(error))
   }

@@ -34,7 +34,7 @@ export interface CreateAppOptions {
   /** Injectable clock for deterministic tests. */
   now?: () => string
   /** Test seam: replaces opening Explorer / Finder. */
-  reveal?: (target: string) => void
+  reveal?: (target: string) => void | Promise<void>
   /** Test seam: overrides the platform reveal check. */
   canReveal?: boolean
   /** Largest accepted upload in bytes (default 20 GB). */
@@ -50,7 +50,7 @@ export interface AppContext {
   settings: SettingsStore
   projectsDir: string
   canReveal: boolean
-  reveal: (target: string) => void
+  reveal: (target: string) => void | Promise<void>
   queue: MediaQueue
   assets: AssetService
   exports: ExportService

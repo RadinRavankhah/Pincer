@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, Menu, type MenuItemConstructorOptions, shell } from 'electron'
@@ -21,6 +21,7 @@ interface CreateAppOptions {
   staticDir: string
   fontFile: string
   ffmpegPath: string
+  reveal: (target: string) => Promise<void>
 }
 
 type CreateApp = (options: CreateAppOptions) => Promise<EmbeddedApp>
@@ -193,6 +194,17 @@ function loadEmbeddedServer(): EmbeddedServerModule {
   return requireFromMain('./server.cjs') as EmbeddedServerModule
 }
 
+/** Native reveal: Explorer/Finder opens the folder or selects the file, with real errors. */
+async function revealTarget(target: string): Promise<void> {
+  const isDirectory = statSync(target).isDirectory()
+  if (isDirectory) {
+    const error = await shell.openPath(target)
+    if (error) throw new Error(error)
+    return
+  }
+  shell.showItemInFolder(target)
+}
+
 async function bootstrapDesktop(): Promise<void> {
   app.setAppUserModelId(APP_ID)
   registerAppEvents()
@@ -222,6 +234,7 @@ async function bootstrapDesktop(): Promise<void> {
     staticDir: paths.web,
     fontFile: paths.font,
     ffmpegPath: paths.ffmpeg,
+    reveal: revealTarget,
   })
   serverApp = application
   try {
