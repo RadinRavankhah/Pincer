@@ -90,6 +90,7 @@ DESIGN.md   Paper Studio design system (tokens, type, layout, components, motion
 
 The build contract, data shapes, API surface and milestone plan are in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 The design system is in [DESIGN.md](DESIGN.md). The design reference itself is [prototype/index.html](prototype/index.html).
+User feedback backlog + solution plans: [docs/FEEDBACK.md](docs/FEEDBACK.md).
 Desktop app details (architecture, bundled binaries, build/CI, verification) are in [docs/DESKTOP.md](docs/DESKTOP.md).
 
 ## Ground rules already enforced
