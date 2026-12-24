@@ -10,10 +10,14 @@ Installers are attached to [GitHub Releases](https://github.com/RadinRavankhah/P
 
 - Asset: `Pincer-Setup-<version>.exe`
 - Checksum: `SHA256SUMS.txt`
-- Installer: NSIS, **per-user one-click**, no admin/UAC, Start Menu + Desktop shortcuts.
+- Installer: NSIS **assisted** install — asks where to install (any writable folder; the default per-user folder needs no admin); Start Menu + Desktop shortcuts.
 - Builds are currently **unsigned**, so SmartScreen may say “Unknown publisher” → **More info** → **Run anyway**.
 
 Uninstalling keeps projects and settings unless you remove them yourself.
+
+**Upgrading from an older version:** you do **not** need to uninstall first. Keep the install directory at the existing/default location (the same app ID upgrades in place; your projects in `~/Pincer` and settings in `%APPDATA%/Pincer` are untouched). If you deliberately choose a **different** install folder, uninstall the old copy first so you don't end up with two copies/shortcuts.
+
+**Local build first:** every release is also built on the development machine with `pnpm desktop:build` + verified with `pnpm desktop:smoke`, leaving `desktop/release/Pincer-Setup-<version>.exe` and `SHA256SUMS.txt` locally. GitHub Actions/tag releases remain the path for other users and CI verification.
 
 ## Build from source
 
@@ -31,6 +35,8 @@ Output:
 desktop/release/Pincer-Setup-<version>.exe
 desktop/release/SHA256SUMS.txt
 ```
+
+The installer runs in assisted mode and shows a directory page so you can choose the install folder. Per-user installation is the default; choosing a protected folder (for example `Program Files`) triggers Windows elevation.
 
 Useful variants:
 
@@ -111,9 +117,10 @@ Bump versions in `package.json`, `shared/package.json`, `server/package.json`, `
 - Install → launch from shortcut → window opens without a browser/server.
 - Create/open a project; import, preview, edit, text/music, export; close app → no leftover Pincer process/port; reopen → project persisted.
 - Prove bundled binaries: launch with system ffmpeg removed from `PATH`; exports still succeed.
-- Re-run installer/upgrade; projects and settings remain in `~/Pincer` and `%APPDATA%/Pincer`.
+- Re-run installer/upgrade (same directory → in-place upgrade without uninstall); projects and settings remain in `~/Pincer` and `%APPDATA%/Pincer`.
+- Show in folder: project folder, inspector and Export Done all call the server-resolved `/api/projects/:id/reveal`; Electron uses `shell.showItemInFolder`/`shell.openPath`; CLI fallback unit tests cover the exact Windows `/select,"<path>"` argument and failure responses.
 
-## Not in v0.2
+## Not in v0.2.x
 
 - macOS/Linux desktop builds
 - code signing certificate

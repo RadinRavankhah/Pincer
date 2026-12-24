@@ -1,7 +1,7 @@
 # Pincer feedback — capture & solution plan
 
 **Captured:** 2026-12-24, after trying the v0.2.0 Windows desktop build.
-**Status:** planning only — no app code changed for these items yet. This file is the shared reference for the next work cycles.
+**Status:** Wave A implemented in **v0.2.1** — **FB-01** (library redesign) and **FB-04** (Show in folder) are done; see [mockups/library-v2.png](mockups/library-v2.png) for the implemented library. **FB-02, FB-03, FB-05, FB-06, FB-07** remain planned for the timeline v2 work (v0.3). This file is the shared reference for the next work cycles.
 
 ## Report summary
 
@@ -19,7 +19,7 @@ FB-06 and FB-07 both require a **project timeline model v2** (absolute positions
 
 ---
 
-## FB-01 — Media library becomes a messy wall after many imports
+## FB-01 — Media library becomes a messy wall after many imports — ✅ implemented in v0.2.1
 
 ### What it does today (observed)
 - `.library` is one tall flex/grid cell (`overflow-y: auto`) containing: header, upload status, the whole `.media-grid`, then Text & captions rows, then a tip.
@@ -118,7 +118,7 @@ Remove `image/*` from the import accept list and show a clear “Images aren't s
 
 ---
 
-## FB-04 — “Show in folder” never works anywhere
+## FB-04 — “Show in folder” never works anywhere — ✅ implemented in v0.2.1
 
 ### What the code does today (observed)
 - UI helper `revealFolder(folder)` calls `POST /api/system/reveal { path: folder }`; `ExportDone` calls `onReveal(`${displayFolder}/${done.file}`)` where `displayFolder = folder ?? slugify(projectName)` (a **display** fallback, not guaranteed to be the real folder name).
