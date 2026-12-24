@@ -83,6 +83,22 @@ function generateFixtures() {
       '-f',
       'lavfi',
       '-i',
+      'color=c=0x4f8a8b:s=640x360:rate=30',
+      '-frames:v',
+      '1',
+      join(fixturesDir, 'still.png'),
+    ],
+    'still.png',
+  )
+  run(
+    [
+      '-y',
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
       'sine=frequency=330:sample_rate=48000:duration=4',
       '-c:a',
       'aac',
@@ -171,26 +187,25 @@ async function main() {
   try {
     const serverInfo = await waitForServer(server)
     console.log(`[e2e] server ready on 127.0.0.1:${serverInfo.port} (isolated projects dir)`)
-    const result = spawnSync(
-      'pnpm',
-      ['exec', 'playwright', 'test', '--config', 'scripts/playwright.config.mjs'],
-      {
-        cwd: root,
-        stdio: 'inherit',
-        shell: isWin,
-        env: {
-          ...process.env,
-          E2E_BASE_URL: `http://127.0.0.1:${serverInfo.port}`,
-          E2E_TOKEN: serverInfo.token,
-          E2E_PROJECTS_DIR: projectsDir,
-          E2E_FIXTURES_DIR: fixturesDir,
-          E2E_BROWSER_PATH: browser,
-          E2E_FFMPEG: ffmpeg,
-          E2E_FFPROBE: ffprobe,
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1',
-        },
+    const grep = process.env.E2E_GREP?.trim()
+    const args = ['exec', 'playwright', 'test', '--config', 'scripts/playwright.config.mjs']
+    if (grep) args.push('--grep', grep)
+    const result = spawnSync('pnpm', args, {
+      cwd: root,
+      stdio: 'inherit',
+      shell: isWin,
+      env: {
+        ...process.env,
+        E2E_BASE_URL: `http://127.0.0.1:${serverInfo.port}`,
+        E2E_TOKEN: serverInfo.token,
+        E2E_PROJECTS_DIR: projectsDir,
+        E2E_FIXTURES_DIR: fixturesDir,
+        E2E_BROWSER_PATH: browser,
+        E2E_FFMPEG: ffmpeg,
+        E2E_FFPROBE: ffprobe,
+        PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1',
       },
-    )
+    })
     exitCode = result.status ?? 1
   } finally {
     killTree(server)

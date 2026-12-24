@@ -114,7 +114,11 @@ export async function waitForAssetsSettled(request, page, projectName) {
           doc.assets.length > 0 &&
           doc.assets.every((asset) => {
             if (asset.kind === 'video') {
-              return asset.proxy.state === 'ready' && asset.sprite.state === 'ready'
+              return (
+                asset.proxy.state === 'ready' &&
+                asset.sprite.state === 'ready' &&
+                (!asset.hasAudio || asset.waveform.state === 'ready')
+              )
             }
             if (asset.kind === 'audio') return asset.waveform.state === 'ready'
             return true
@@ -128,6 +132,8 @@ export async function waitForAssetsSettled(request, page, projectName) {
     .poll(async () => page.locator('aside.library').innerText(), { timeout: 15_000 })
     .not.toContain('preview')
   await expect(page.locator('.save-state')).toContainText('Saved')
+  // Let the editor's 900 ms pending-media refresh adopt the final job revision before edits.
+  await page.waitForTimeout(1100)
   return project
 }
 
@@ -143,7 +149,16 @@ export async function waitForShotCount(request, name, count) {
 }
 
 export function totalDuration(doc) {
-  return doc.shots.reduce((sum, shot) => sum + (shot.srcOut - shot.srcIn) / shot.speed, 0)
+  let total = 0
+  for (const shot of doc.shots ?? []) {
+    total = Math.max(total, (shot.start ?? 0) + (shot.srcOut - shot.srcIn) / shot.speed)
+  }
+  for (const clip of doc.audioClips ?? []) {
+    total = Math.max(total, clip.start + (clip.srcOut - clip.srcIn) / clip.speed)
+  }
+  if (doc.text) total = Math.max(total, doc.text.end)
+  for (const cue of doc.captions?.cues ?? []) total = Math.max(total, cue.end)
+  return total
 }
 
 export function probe(file) {

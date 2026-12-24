@@ -19,6 +19,7 @@ async function seedHundredShotProject(request) {
   const shots = Array.from({ length: 100 }, (_, index) => ({
     id: `s_perf_${String(index).padStart(3, '0')}`,
     assetId: 'a_perf00001',
+    start: index === 0 ? 0 : 53 + (index - 1) * 3,
     srcIn: 0,
     srcOut: 3,
     speed: 1,
@@ -85,13 +86,22 @@ test('100-clip timeline drags at 50+ fps, ticks cause zero React renders, budget
     }
   })
 
+  // 100 clips at Fit are ~7 px wide (trim handles cover them); zoom in so the clip body is draggable.
+  await page.locator('#tlZoom').evaluate((element) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+    setter?.call(element, '2')
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+    element.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await expect(page.locator('#tlZoom')).toHaveValue('2')
   const clipBox = await page.locator('.clip').first().boundingBox()
   const laneBox = await page.locator('.tl-lane.video').first().boundingBox()
   if (!clipBox || !laneBox) throw new Error('Timeline is not laid out')
   const firstShotId = await page.locator('.clip').first().getAttribute('data-shot-id')
   const startX = clipBox.x + clipBox.width / 2
   const startY = clipBox.y + clipBox.height / 2
-  const endX = Math.min(laneBox.x + laneBox.width - 24, startX + 520)
+  // The first clip has 50 s of free space before the next one, so it can move to form a gap.
+  const endX = startX + 60
   await page.mouse.move(startX, startY)
   const targetInfo = await page.evaluate(
     ({ x, y }) => {
@@ -130,10 +140,12 @@ test('100-clip timeline drags at 50+ fps, ticks cause zero React renders, budget
   })
   await page.mouse.up()
   const firstShotIdAfter = await page.locator('.clip').first().getAttribute('data-shot-id')
-  expect(
-    firstShotIdAfter,
-    `drag target ${JSON.stringify(targetInfo)} (was ${firstShotId})`,
-  ).not.toBe(firstShotId)
+  expect(firstShotIdAfter, `drag target ${JSON.stringify(targetInfo)} (was ${firstShotId})`).toBe(
+    firstShotId,
+  )
+  await expect
+    .poll(async () => (await page.locator('.clip').first().boundingBox())?.x ?? 0)
+    .toBeGreaterThan(clipBox.x + 30)
   expect(
     dragMetrics.fps,
     `100-clip drag measured ${dragMetrics.fps.toFixed(1)} fps over ${dragMetrics.frames} frames`,

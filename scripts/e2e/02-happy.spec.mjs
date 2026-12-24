@@ -46,8 +46,9 @@ test('create, import, trim, look, text, export 1080p, reopen and verify persiste
   await expect(page.locator('.clip')).toHaveCount(1)
   await page.getByRole('button', { name: 'Add sample-b.mp4 to the cut' }).click()
   await expect(page.locator('.clip')).toHaveCount(2)
+  await expect(page.locator('.music.source')).toHaveCount(2)
   await page.getByRole('button', { name: 'Use music.m4a as the music bed' }).click()
-  await expect(page.locator('.music')).toHaveCount(1)
+  await expect(page.locator('.music:not(.source)')).toHaveCount(1)
   await waitForShotCount(request, 'E2E Smoke', 2)
   await expect(page.locator('.sb-info')).toContainText('00:05.00')
 
@@ -64,11 +65,9 @@ test('create, import, trim, look, text, export 1080p, reopen and verify persiste
     )
     .toContain('brightness')
 
-  // Drag the selected clip's right trim handle left.
-  const beforeTrim = await page.locator('.sb-info').innerText()
-  const clipBox = await page.locator('.clip.selected').boundingBox()
-  if (!clipBox) throw new Error('Selected clip has no box')
-  await page.mouse.move(clipBox.x + clipBox.width / 2, clipBox.y + 8)
+  // Drag the selected clip's right trim handle left. Trimming leaves a gap; it does not ripple.
+  const beforeClip = await page.locator('.clip.selected').boundingBox()
+  if (!beforeClip) throw new Error('Selected clip has no box')
   const trim = await page.locator('.clip.selected .trim.right').boundingBox()
   if (!trim) throw new Error('Trim handle has no box')
   const trimX = trim.x + trim.width / 2
@@ -79,8 +78,11 @@ test('create, import, trim, look, text, export 1080p, reopen and verify persiste
     await page.mouse.move(trimX - step * 5, trimY)
   }
   await page.mouse.up()
-  await expect.poll(async () => page.locator('.sb-info').innerText()).not.toBe(beforeTrim)
+  await expect
+    .poll(async () => (await page.locator('.clip.selected').boundingBox())?.width ?? 0)
+    .toBeLessThan(beforeClip.width - 8)
   await expect(page.locator('.clip.selected')).toHaveCount(1)
+  await expect(page.locator('.sb-info')).toContainText('00:05.00')
 
   // Text overlay with Tape style.
   await page.getByRole('button', { name: /Add text/ }).click()
@@ -97,7 +99,7 @@ test('create, import, trim, look, text, export 1080p, reopen and verify persiste
       const first = doc.shots[0]
       return (
         doc.shots.length === 2 &&
-        doc.music !== null &&
+        doc.audioClips.some((clip) => clip.role === 'music') &&
         first?.look.preset === 'Warm film' &&
         first.srcOut < 3 &&
         doc.text?.text === 'E2E title' &&
@@ -130,13 +132,14 @@ test('create, import, trim, look, text, export 1080p, reopen and verify persiste
   await page.getByRole('button', { name: 'Open E2E Smoke' }).click()
   await expect(page.locator('.app')).toBeVisible()
   await expect(page.locator('.clip')).toHaveCount(2)
-  await expect(page.locator('.music')).toHaveCount(1)
+  await expect(page.locator('.music.source')).toHaveCount(2)
+  await expect(page.locator('.music:not(.source)')).toHaveCount(1)
   await expect(page.locator('.overlay-text')).toContainText('E2E title')
   await expect(page.locator('.clip .look-dot')).toHaveCount(1)
   await expect(page.locator('.save-state')).toContainText('Saved')
   const reopened = await projectDoc(request, project.id)
   expect(reopened.text?.text).toBe('E2E title')
-  expect(reopened.music).not.toBeNull()
+  expect(reopened.audioClips.some((clip) => clip.role === 'music')).toBe(true)
   expect(reopened.shots).toHaveLength(2)
 
   // Source fixture exists and is untouched by the export.
