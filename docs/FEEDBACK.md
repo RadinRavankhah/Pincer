@@ -312,7 +312,8 @@ Remove `image/*` from the import accept list and show a clear “Images aren't s
 
 1. **Wave A — quick wins (independent, low risk)**
    - FB-04 reveal fixes on server + Electron (`shell.showItemInFolder`), fix ExportDone path, add tests; verify on Windows source + packaged app.
-   - FB-01 library layout rework (sticky header, independent scroll, compact row list, grouping/search, pinned Text & captions) — do this with FB-03's drag affordance so cards aren't built twice.
+   - FB-01 library: **first produce a static Paper Studio mockup for approval** (no app code) showing the compact single-column rows, sticky header, scroll region, grouping/filter/search and pinned Text & captions with the rail possibly widened to 288 px; then implement it.
+   - Confirm the local desktop build path still works (`pnpm desktop:build` + `pnpm desktop:smoke`); rebuild the local installer at each release.
 2. **Wave B — timeline v2 model (the big one, should be designed/reviewed first)**
    - Schema v2: absolute `start`, `audioClips`, link groups, migration v1→v2, layout, transition/gap rules.
    - Builder gap/audio graph update + new re-encode reasons + fast-path gating; preview audio pool + black/silence in gaps.
@@ -323,16 +324,21 @@ Remove `image/*` from the import accept list and show a clear “Images aren't s
    - FB-02 images as still clips (builder/player/timeline/inspector) — can land with Wave B builder support, UI in this wave.
 4. **Wave D — hardening & release**
    - Playwright e2e for 30-item library, media-drop, timeline move/gap, link/unlink audio, image export; desktop smoke.
-   - Bump versions/release notes; rebuild Windows installer; update README/DESKTOP docs.
+   - Build the Windows installer **locally** (`pnpm desktop:build`) and verify with `pnpm desktop:smoke`; optionally publish the same commit via CI/tag.
+   - Bump versions/release notes; update README/DESKTOP docs; leave the local installer + checksum in `desktop/release/`.
 
 This likely spans more than one release: **v0.2.1** can ship FB-04 (and FB-01 if ready), while **v0.3.0** is the Timeline v2 + audio links + images + drag/drop release.
 
-## Decisions to confirm before implementing Wave B
+## Confirmed decisions (2026-12-24) — Wave B / C requirements
 
-1. Gaps export as **black video + silence**; trim/delete never ripple-close gaps (an optional “Close gap” command can come later) — OK?
-2. Linked pair deletion: default removes both video + its source audio; user must **Unlink audio** first to keep audio alone — OK?
-3. Image stills: default 4.0 s, extendable by dragging right edge; no Speed/Pitch on stills; aspect uses cover/crop — OK?
-4. Transitions only between touching clips; a gap disables the transition at that seam — OK?
-5. Library default: compact single-column rows (not 2-col cards) with filter/search/groups; maybe widen rail to 288 px — OK?
-6. Fast export becomes a narrower special case (no gaps, no stills, no unlinked/split audio); everything else re-encodes with clear reasons — OK?
-7. Music becomes a normal positioned audio clip on the audio track (can start/move anywhere); `sound.ducking/normalize` stay global — OK?
+1. **Gaps and non-video timelines:** gaps export as **black video + silence**; trim/delete never ripple-close gaps; an optional Close gap command can come later. The timeline may also contain **muted video**, **audio-only (non-visual) clips**, and even **just text or captions**. A project with no video shots is valid: preview and MP4/GIF export render a black canvas with text/captions and any audio; MP3 exports when there is audio; the old “shots required” gate is removed in v2.
+2. **Deletion and links:** deleting a linked video removes its linked audio too (and deleting the linked audio removes the video — same group); **Unlink audio** first to keep one alone. The same group-delete rule applies when the video has no audio (only the shot exists).
+3. **Image stills:** default **4.0 s**; extend/shorten by dragging **either edge** (left edge moves start ± duration; right edge changes duration; no source limit); no Speed/Pitch; fit is **cover-cropped** (see definition below).
+4. **Transitions:** only between touching clips; a gap disables the transition at that seam. Intro/outro effects will be designed later as a separate feature.
+5. **Library:** compact single-column rows as the default; produce a **static visual mockup first** so the user can see it before implementation; rail may widen to 288 px.
+6. **Fast export:** narrower special case only (no gaps, no stills, no unlinked/split audio); everything else re-encodes with clear reasons.
+7. **Music:** becomes a normal positioned audio clip on the audio track (can start/move anywhere); `sound.ducking/normalize` stay global.
+
+**Cover-cropped (cover/fill):** scale the image proportionally until it covers the whole canvas, then crop the overflow, centered. No stretching and no black bars. Example: a 4:3 photo in a 16:9 canvas is scaled to fill the frame and loses some top/bottom; a portrait photo in 9:16 loses some sides. (A per-image Fit/letterbox option would be a separate future toggle; default stays cover.)
+
+**Local build requirement:** the Windows installer must also be built on this machine (`pnpm desktop:build`), leaving the runnable artifact at `desktop/release/Pincer-Setup-<version>.exe` + `SHA256SUMS.txt`, verified with `pnpm desktop:smoke`. Do not require downloading the app from GitHub; GitHub Releases/CI remain a secondary CI publishing path.
