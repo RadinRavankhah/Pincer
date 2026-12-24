@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const isWin = process.platform === 'win32'
 const ffmpeg = process.env.FFMPEG_PATH?.trim() || 'ffmpeg'
 const ffprobe = process.env.FFPROBE_PATH?.trim() || 'ffprobe'
-const tempRoot = mkdtempSync(join(tmpdir(), 'roughcut-e2e-'))
+const tempRoot = mkdtempSync(join(tmpdir(), 'pincer-e2e-'))
 const fixturesDir = join(tempRoot, 'fixtures')
 const projectsDir = join(tempRoot, 'projects')
 const appdataDir = join(tempRoot, 'appdata')
@@ -119,7 +119,7 @@ async function waitForServer(child) {
     }, 25_000)
     const onChunk = (chunk) => {
       output += chunk.toString()
-      const match = /\[roughcut\] open: (http:\/\/127\.0\.0\.1:(\d+)\/\?token=([a-f0-9]{64}))/.exec(
+      const match = /\[pincer\] open: (http:\/\/127\.0\.0\.1:(\d+)\/\?token=([a-f0-9]{64}))/.exec(
         output,
       )
       if (!match) return
@@ -158,8 +158,8 @@ async function main() {
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {
       ...process.env,
-      ROUGHCUT_PROJECTS_DIR: projectsDir,
-      ROUGHCUT_PORT: '5191',
+      PINCER_PROJECTS_DIR: projectsDir,
+      PINCER_PORT: '5191',
       APPDATA: appdataDir,
       XDG_CONFIG_HOME: configDir,
       FFMPEG_PATH: ffmpeg,

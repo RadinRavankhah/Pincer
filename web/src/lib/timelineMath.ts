@@ -1,4 +1,4 @@
-import type { ProjectLayout } from '@roughcut/shared'
+import type { ProjectLayout } from '@pincer/shared'
 
 export function timeAtClientX(
   clientX: number,

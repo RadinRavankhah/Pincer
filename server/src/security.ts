@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 
 export interface SecurityOptions {
-  /** Per-launch token. Every /api request must carry it in `x-roughcut-token`. */
+  /** Per-launch token. Every /api request must carry it in `x-pincer-token`. */
   token: string
   /** Port the server listens on (allowed Host / Origin values are derived from it). */
   port: number
@@ -69,7 +69,7 @@ export function makeAuthHook(opts: SecurityOptions) {
       reply.code(403).send({ error: 'host_not_allowed' })
       return
     }
-    const header = request.headers['x-roughcut-token']
+    const header = request.headers['x-pincer-token']
     let provided = typeof header === 'string' ? header : undefined
     if (provided === undefined && allowsQueryToken(request.method, request.url)) {
       provided = queryToken(request.url)

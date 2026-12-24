@@ -10,7 +10,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { type Asset, makeLook, newId, type Project } from '@roughcut/shared'
+import { type Asset, makeLook, newId, type Project } from '@pincer/shared'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { assetFromProbe } from '../src/services/assetService'
 import { probeFile } from '../src/services/ffprobe'
@@ -31,7 +31,7 @@ let emptyFile = ''
 let server: TestServer
 
 beforeAll(() => {
-  fixturesDir = mkdtempSync(join(tmpdir(), 'roughcut-asset-fixtures-'))
+  fixturesDir = mkdtempSync(join(tmpdir(), 'pincer-asset-fixtures-'))
   fullClip = generateVideo(fixturesDir, {
     width: 1920,
     height: 1080,

@@ -1,4 +1,4 @@
-import type { Asset, ExportPresetId, Project } from '@roughcut/shared'
+import type { Asset, ExportPresetId, Project } from '@pincer/shared'
 
 export interface HealthResponse {
   ok: true
@@ -50,7 +50,7 @@ export class ApiError extends Error {
   }
 }
 
-const TOKEN_KEY = 'roughcut.token'
+const TOKEN_KEY = 'pincer.token'
 
 /** In production the app is opened with ?token=…; keep it for the session and strip it from the URL. */
 export function readToken(): string {
@@ -90,7 +90,7 @@ async function errorFromResponse(response: Response): Promise<ApiError> {
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   const token = readToken()
-  if (token) headers.set('x-roughcut-token', token)
+  if (token) headers.set('x-pincer-token', token)
   const response = await fetch(path, { ...init, headers })
   if (!response.ok) throw await errorFromResponse(response)
   const text = await response.text()

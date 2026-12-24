@@ -1,4 +1,4 @@
-import { createEmptyProject, makeLook, type Project } from '@roughcut/shared'
+import { createEmptyProject, makeLook, type Project } from '@pincer/shared'
 import { describe, expect, it } from 'vitest'
 import {
   musicPreviewVolume,

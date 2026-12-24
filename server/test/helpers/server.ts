@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Project } from '@roughcut/shared'
+import type { Project } from '@pincer/shared'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { type CreateAppOptions, createApp } from '../../src/app'
 
@@ -10,7 +10,7 @@ export const TEST_PORT = 5178
 export const TEST_HOST = `127.0.0.1:${TEST_PORT}`
 
 export function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
-  return { host: TEST_HOST, 'x-roughcut-token': TEST_TOKEN, ...extra }
+  return { host: TEST_HOST, 'x-pincer-token': TEST_TOKEN, ...extra }
 }
 
 const FAST_PROBE = async () => ({
@@ -54,7 +54,7 @@ export function tickingClock(start = '2026-12-20T10:00:00.000Z'): () => string {
 export async function startTestServer(
   overrides: Partial<CreateAppOptions> = {},
 ): Promise<TestServer> {
-  const root = mkdtempSync(join(tmpdir(), 'roughcut-srv-'))
+  const root = mkdtempSync(join(tmpdir(), 'pincer-srv-'))
   const projectsDir = overrides.projectsDir ?? join(root, 'projects')
   const settingsFile = overrides.settingsFile ?? join(root, 'config', 'config.json')
   const app = await createApp({

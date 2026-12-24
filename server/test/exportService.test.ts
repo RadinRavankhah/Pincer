@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type Asset, type ExportPresetId, makeLook, type Project } from '@roughcut/shared'
+import { type Asset, type ExportPresetId, makeLook, type Project } from '@pincer/shared'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   createExportService,
@@ -56,7 +56,7 @@ async function waitFor(
 }
 
 beforeEach(async () => {
-  root = mkdtempSync(join(tmpdir(), 'roughcut-export-'))
+  root = mkdtempSync(join(tmpdir(), 'pincer-export-'))
   const projectsDir = join(root, 'projects')
   store = createProjectStore({ projectsDir })
   service = createExportService(store)

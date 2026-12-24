@@ -1,4 +1,4 @@
-import type { CaptionCue } from '@roughcut/shared'
+import type { CaptionCue } from '@pincer/shared'
 
 const EPSILON = 1e-4
 const round3 = (value: number): number => Math.round(value * 1000) / 1000

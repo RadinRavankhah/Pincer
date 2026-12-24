@@ -10,7 +10,7 @@ import {
   uniqueFileName,
 } from '../src/paths'
 
-const ROOT = 'C:/Users/demo/Roughcut'
+const ROOT = 'C:/Users/demo/Pincer'
 
 describe('isInside / assertInside', () => {
   it('accepts children and the folder itself', () => {
@@ -22,7 +22,7 @@ describe('isInside / assertInside', () => {
   })
 
   it('rejects siblings that only share a string prefix', () => {
-    expect(isInside(ROOT, 'C:/Users/demo/Roughcut-evil/x.mp4')).toBe(false)
+    expect(isInside(ROOT, 'C:/Users/demo/Pincer-evil/x.mp4')).toBe(false)
   })
 
   it('rejects traversal and absolute paths elsewhere', () => {

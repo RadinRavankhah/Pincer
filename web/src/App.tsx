@@ -49,7 +49,6 @@ export function App() {
       <div className="boot-screen">
         <div className="boot-brand">
           <BrandMark size={26} />
-          <span className="brand-name">Roughcut</span>
         </div>
         <p>Opening the cutting room…</p>
       </div>
@@ -61,7 +60,7 @@ export function App() {
       <div className="boot-screen">
         <div className="boot-card">
           <div className="empty-kicker">Local server</div>
-          <h1>Roughcut can’t reach its local helper</h1>
+          <h1>Pincer can’t reach its local helper</h1>
           <p>{errorMessage}</p>
           <div className="empty-actions">
             <button type="button" className="btn-primary" onClick={retry}>

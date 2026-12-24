@@ -15,7 +15,7 @@ import {
   setShotSpeed,
   TEXT_STYLE_IDS,
   type TextStyleId,
-} from '@roughcut/shared'
+} from '@pincer/shared'
 import type { CSSProperties, ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { mediaUrl } from '../lib/api'

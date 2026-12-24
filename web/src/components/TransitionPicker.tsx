@@ -1,4 +1,4 @@
-import { TRANSITIONS, type TransitionId } from '@roughcut/shared'
+import { TRANSITIONS, type TransitionId } from '@pincer/shared'
 import { useProjectStore } from '../stores/project'
 import { Popover } from './Popover'
 

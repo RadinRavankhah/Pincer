@@ -23,7 +23,7 @@ import {
 const FFMPEG = process.env.FFMPEG_PATH ?? 'ffmpeg'
 const FFPROBE = process.env.FFPROBE_PATH ?? 'ffprobe'
 const STAMP = '2026-12-20T10:00:00.000Z'
-const root = mkdtempSync(join(tmpdir(), 'roughcut-smoke-'))
+const root = mkdtempSync(join(tmpdir(), 'pincer-smoke-'))
 const mediaDir = join(root, 'source-media')
 mkdirSync(mediaDir, { recursive: true })
 let failures = 0

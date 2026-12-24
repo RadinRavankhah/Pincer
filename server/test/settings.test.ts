@@ -13,7 +13,7 @@ import { DEFAULT_SETTINGS, openSettingsStore, parseSettings } from '../src/servi
 let dir = ''
 
 function tempDir(): string {
-  dir = mkdtempSync(join(tmpdir(), 'roughcut-settings-'))
+  dir = mkdtempSync(join(tmpdir(), 'pincer-settings-'))
   return dir
 }
 
@@ -26,21 +26,21 @@ describe('app data paths', () => {
   it('follows the OS convention for the config folder', () => {
     expect(
       appDataDir('win32', { APPDATA: 'C:\\Users\\me\\AppData\\Roaming' }, 'C:\\Users\\me'),
-    ).toBe(join('C:\\Users\\me\\AppData\\Roaming', 'Roughcut'))
+    ).toBe(join('C:\\Users\\me\\AppData\\Roaming', 'Pincer'))
     expect(appDataDir('darwin', {}, '/Users/me')).toBe(
-      join('/Users/me', 'Library', 'Application Support', 'Roughcut'),
+      join('/Users/me', 'Library', 'Application Support', 'Pincer'),
     )
     expect(appDataDir('linux', { XDG_CONFIG_HOME: '/home/me/.cfg' }, '/home/me')).toBe(
-      join('/home/me/.cfg', 'roughcut'),
+      join('/home/me/.cfg', 'pincer'),
     )
-    expect(appDataDir('linux', {}, '/home/me')).toBe(join('/home/me', '.config', 'roughcut'))
+    expect(appDataDir('linux', {}, '/home/me')).toBe(join('/home/me', '.config', 'pincer'))
   })
 
   it('builds the default settings file and projects folder', () => {
     expect(defaultSettingsFile('linux', {}, '/home/me')).toBe(
-      join('/home/me', '.config', 'roughcut', 'config.json'),
+      join('/home/me', '.config', 'pincer', 'config.json'),
     )
-    expect(defaultProjectsDir('/home/me')).toBe(join('/home/me', 'Roughcut'))
+    expect(defaultProjectsDir('/home/me')).toBe(join('/home/me', 'Pincer'))
   })
 
   it('resolves the projects dir with explicit > env > settings > default order', () => {
@@ -50,7 +50,7 @@ describe('app data paths', () => {
     ).toBe('/x/explicit')
     expect(resolveProjectsDir({ env: '/x/env', settings: '/x/settings', home })).toBe('/x/env')
     expect(resolveProjectsDir({ settings: '/x/settings', home })).toBe('/x/settings')
-    expect(resolveProjectsDir({ home })).toBe(join(home, 'Roughcut'))
+    expect(resolveProjectsDir({ home })).toBe(join(home, 'Pincer'))
   })
 })
 

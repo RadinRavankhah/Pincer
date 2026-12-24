@@ -1,4 +1,4 @@
-import type { Asset, Project } from '@roughcut/shared'
+import type { Asset, Project } from '@pincer/shared'
 import type { CSSProperties, MouseEvent, PointerEvent } from 'react'
 import { useState } from 'react'
 import { mediaUrl } from '../lib/api'

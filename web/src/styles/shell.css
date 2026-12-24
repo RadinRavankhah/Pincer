@@ -1,6 +1,6 @@
 /* Ported from prototype/styles.css — keep in sync with the locked Paper Studio prototype. */
 /* ════════════════════════════════════════════════════════════════
-   Roughcut — "the quiet cutting room"
+   Pincer — "the quiet cutting room"
    Warm graphite ground · paper-white type · one tape-amber accent
    ════════════════════════════════════════════════════════════════ */
 
@@ -192,6 +192,7 @@ kbd {
 }
 .brand-mark {
   display: block;
+  flex: none;
 }
 .brand-name {
   font: 600 15px var(--font);

@@ -6,7 +6,7 @@ import {
   type Project,
   type Shot,
   type TransitionId,
-} from '@roughcut/shared'
+} from '@pincer/shared'
 
 const EPSILON = 1e-6
 

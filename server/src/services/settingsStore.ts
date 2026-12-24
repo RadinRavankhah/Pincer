@@ -5,7 +5,7 @@ import { z } from 'zod'
 export const SettingsSchema = z.object({
   lastOpenedProjectId: z.string().min(1).max(64).nullable(),
   previewQuality: z.enum(['draft', 'full']),
-  /** Optional user override for the projects folder; null = default ~/Roughcut. */
+  /** Optional user override for the projects folder; null = default ~/Pincer. */
   projectsDir: z.string().min(1).max(1024).nullable(),
 })
 

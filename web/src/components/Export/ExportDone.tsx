@@ -1,4 +1,4 @@
-import { exportPreset, fmtTC, type Project } from '@roughcut/shared'
+import { exportPreset, fmtTC, type Project } from '@pincer/shared'
 import { fmtBytes, folderDisplayName, joinDisplayPath, prettyPath } from '../../lib/format'
 import { useSystemStore } from '../../stores/system'
 

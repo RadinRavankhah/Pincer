@@ -28,7 +28,7 @@ import {
   transitionDef,
   trimShotAt,
   trimShot as trimShotOperation,
-} from '@roughcut/shared'
+} from '@pincer/shared'
 import { create } from 'zustand'
 import { fitCuesToCut } from '../lib/captions'
 import { mergeAssetJobs, userContentFingerprint } from '../lib/sync'

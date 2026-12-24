@@ -8,7 +8,7 @@ import { createProjectStore, type ProjectStore } from '../src/services/projectSt
 let dir = ''
 
 function tempDir(): string {
-  dir = mkdtempSync(join(tmpdir(), 'roughcut-store-'))
+  dir = mkdtempSync(join(tmpdir(), 'pincer-store-'))
   return dir
 }
 
@@ -41,7 +41,7 @@ async function expectApiError(promise: Promise<unknown>, status: number, code: s
 
 describe('project store — create, get, list, remove', () => {
   it('creates a valid project folder with media, exports and cache folders', async () => {
-    const projectsDir = join(tempDir(), 'nested', 'Roughcut')
+    const projectsDir = join(tempDir(), 'nested', 'Pincer')
     const store = createProjectStore({ projectsDir, now: fixedClock() })
     const project = await store.create({ name: 'My Trip: Day 1' })
 

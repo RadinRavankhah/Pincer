@@ -1,5 +1,5 @@
 {
-  "name": "@roughcut/web",
+  "name": "@pincer/web",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -10,7 +10,7 @@
   "dependencies": {
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@fontsource-variable/onest": "^5.3.2",
-    "@roughcut/shared": "workspace:*",
+    "@pincer/shared": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zustand": "^5.1.0"

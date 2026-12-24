@@ -1,4 +1,4 @@
-import { clamp, frameSize, layout, RATIOS, shotAtTime } from '@roughcut/shared'
+import { clamp, frameSize, layout, RATIOS, shotAtTime } from '@pincer/shared'
 import {
   type CSSProperties,
   type DragEvent,

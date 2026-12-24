@@ -1,5 +1,5 @@
-import { fmtTC } from '@roughcut/shared'
-import { APP_VERSION } from '@roughcut/shared/version'
+import { fmtTC } from '@pincer/shared'
+import { APP_VERSION } from '@pincer/shared/version'
 import type { FormEvent } from 'react'
 import { useEffect, useState } from 'react'
 import { fmtDateTime, joinDisplayPath } from '../lib/format'
@@ -98,7 +98,6 @@ export function ProjectPicker() {
       <header className="picker-top">
         <span className="brand">
           <BrandMark />
-          <span className="brand-name">Roughcut</span>
         </span>
         <span className="theme-chip">Paper Studio</span>
       </header>

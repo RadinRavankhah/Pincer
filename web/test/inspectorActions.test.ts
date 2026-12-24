@@ -5,7 +5,7 @@ import {
   makeLook,
   type Project,
   parseProject,
-} from '@roughcut/shared'
+} from '@pincer/shared'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useProjectStore } from '../src/stores/project'
 

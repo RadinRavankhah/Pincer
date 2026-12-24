@@ -1,4 +1,4 @@
-import type { Project } from '@roughcut/shared'
+import type { Project } from '@pincer/shared'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { authHeaders, startTestServer, type TestServer, tickingClock } from './helpers/server'
 
@@ -149,7 +149,7 @@ describe('projects routes', () => {
 
     const queryToken = await server.app.inject({
       method: 'GET',
-      url: `/api/projects?token=${authHeaders()['x-roughcut-token']}`,
+      url: `/api/projects?token=${authHeaders()['x-pincer-token']}`,
       headers: { host: authHeaders().host },
     })
     expect(queryToken.statusCode).toBe(401)

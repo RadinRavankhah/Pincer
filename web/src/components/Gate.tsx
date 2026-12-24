@@ -7,7 +7,7 @@ export function Gate() {
         <div className="gate-mark">
           <BrandMark size={34} />
         </div>
-        <h1>Roughcut edits on a laptop screen</h1>
+        <h1>Pincer edits on a laptop screen</h1>
         <p>
           Phones are for watching the cut, not cutting it. Widen this window to at least
           900&nbsp;px.

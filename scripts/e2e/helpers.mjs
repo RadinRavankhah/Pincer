@@ -10,7 +10,7 @@ export const ffmpegBin = process.env.E2E_FFMPEG ?? 'ffmpeg'
 export const ffprobeBin = process.env.E2E_FFPROBE ?? 'ffprobe'
 
 export function authHeaders() {
-  return { 'x-roughcut-token': token }
+  return { 'x-pincer-token': token }
 }
 
 export function fixture(name) {
@@ -29,7 +29,7 @@ export function trackErrors(page) {
 export async function openApp(page, options = {}) {
   if (options.perf) {
     await page.addInitScript(() => {
-      window.__roughcutPerf = { editorRenders: 0, timelineRenders: 0, viewerRenders: 0 }
+      window.__pincerPerf = { editorRenders: 0, timelineRenders: 0, viewerRenders: 0 }
     })
   }
   await page.goto(`/?token=${encodeURIComponent(token)}`)

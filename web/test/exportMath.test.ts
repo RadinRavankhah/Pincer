@@ -1,4 +1,4 @@
-import { createEmptyProject, makeLook, type Project, parseProject } from '@roughcut/shared'
+import { createEmptyProject, makeLook, type Project, parseProject } from '@pincer/shared'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   exportEstimate,

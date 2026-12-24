@@ -1,4 +1,4 @@
-import { fmtTC, layout } from '@roughcut/shared'
+import { fmtTC, layout } from '@pincer/shared'
 import { useRef, useState } from 'react'
 import { folderDisplayName, joinDisplayPath, prettyPath } from '../lib/format'
 import { useProjectStore } from '../stores/project'

@@ -1,4 +1,4 @@
-import type { Project } from '@roughcut/shared'
+import type { Project } from '@pincer/shared'
 
 /**
  * Fingerprint of everything the user owns in a project, ignoring rev/updatedAt and the

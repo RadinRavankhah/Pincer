@@ -1,17 +1,17 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { APP_VERSION } from '@roughcut/shared'
+import { APP_VERSION } from '@pincer/shared'
 
 export { APP_VERSION }
 
 export const DEV_HOST = '127.0.0.1'
 export const DEV_PORT = 5178
-export const DEV_TOKEN_FILE = fileURLToPath(new URL('../../.roughcut-dev-token', import.meta.url))
+export const DEV_TOKEN_FILE = fileURLToPath(new URL('../../.pincer-dev-token', import.meta.url))
 export const WEB_DIST_DIR = fileURLToPath(new URL('../../web/dist', import.meta.url))
 /** Bundled Onest SemiBold TTF copied into a job dir as font.ttf for drawtext. */
 export const FONT_FILE =
-  process.env.ROUGHTCUT_FONT_FILE?.trim() ||
+  process.env.PINCER_FONT_FILE?.trim() ||
   fileURLToPath(new URL('../assets/fonts/onest-semibold.ttf', import.meta.url))
 
 /** App-level config folder, per OS convention (DESIGN/BUILD_PLAN §5.1). */
@@ -22,11 +22,11 @@ export function appDataDir(
 ): string {
   if (platform === 'win32') {
     const appData = env.APPDATA?.trim()
-    return join(appData || join(home, 'AppData', 'Roaming'), 'Roughcut')
+    return join(appData || join(home, 'AppData', 'Roaming'), 'Pincer')
   }
-  if (platform === 'darwin') return join(home, 'Library', 'Application Support', 'Roughcut')
+  if (platform === 'darwin') return join(home, 'Library', 'Application Support', 'Pincer')
   const xdg = env.XDG_CONFIG_HOME?.trim()
-  return join(xdg || join(home, '.config'), 'roughcut')
+  return join(xdg || join(home, '.config'), 'pincer')
 }
 
 export function defaultSettingsFile(
@@ -38,7 +38,7 @@ export function defaultSettingsFile(
 }
 
 export function defaultProjectsDir(home = homedir()): string {
-  return join(home, 'Roughcut')
+  return join(home, 'Pincer')
 }
 
 export interface ProjectsDirOptions {
@@ -46,16 +46,16 @@ export interface ProjectsDirOptions {
   explicit?: string | undefined
   /** `projectsDir` from the settings file. */
   settings?: string | null | undefined
-  /** Defaults to process.env.ROUGHCUT_PROJECTS_DIR. */
+  /** Defaults to process.env.PINCER_PROJECTS_DIR. */
   env?: string | undefined
   home?: string
 }
 
-/** explicit > env > settings > ~/Roughcut */
+/** explicit > env > settings > ~/Pincer */
 export function resolveProjectsDir(opts: ProjectsDirOptions = {}): string {
   const explicit = opts.explicit?.trim()
   if (explicit) return explicit
-  const envDir = (opts.env ?? process.env.ROUGHCUT_PROJECTS_DIR)?.trim()
+  const envDir = (opts.env ?? process.env.PINCER_PROJECTS_DIR)?.trim()
   if (envDir) return envDir
   const settingsDir = opts.settings?.trim()
   if (settingsDir) return settingsDir

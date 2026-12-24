@@ -1,4 +1,4 @@
-import { buildExportCommand, toShellCommand } from '@roughcut/shared'
+import { buildExportCommand, toShellCommand } from '@pincer/shared'
 import { useProjectStore } from '../stores/project'
 import { pushToast } from '../stores/ui'
 import { Popover } from './Popover'

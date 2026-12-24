@@ -1,4 +1,4 @@
-import { frameSize, RATIO_IDS, RATIOS } from '@roughcut/shared'
+import { frameSize, RATIO_IDS, RATIOS } from '@pincer/shared'
 import { useProjectStore } from '../stores/project'
 import { pushToast } from '../stores/ui'
 import { Popover } from './Popover'

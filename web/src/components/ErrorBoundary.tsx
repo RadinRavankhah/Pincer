@@ -18,7 +18,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error('[roughcut] interface error', error, info.componentStack)
+    console.error('[pincer] interface error', error, info.componentStack)
   }
 
   override render(): ReactNode {
@@ -29,14 +29,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         <div className="boot-card" role="alert">
           <div className="boot-brand">
             <BrandMark size={26} />
-            <span className="brand-name">Roughcut</span>
           </div>
           <div className="empty-kicker">Interface error</div>
           <h1>Something went wrong in the cutting room</h1>
           <p>{message}</p>
           <div className="empty-actions">
             <button type="button" className="btn-primary" onClick={() => window.location.reload()}>
-              Reload Roughcut
+              Reload Pincer
             </button>
           </div>
           <p className="boot-fine">

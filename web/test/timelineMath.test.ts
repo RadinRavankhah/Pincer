@@ -1,4 +1,4 @@
-import type { ProjectLayout } from '@roughcut/shared'
+import type { ProjectLayout } from '@pincer/shared'
 import { describe, expect, it } from 'vitest'
 import { jumpCut, reorderTarget, timeAtClientX } from '../src/lib/timelineMath'
 

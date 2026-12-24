@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   resolve: {
     alias: {
-      '@roughcut/shared': fileURLToPath(new URL('./shared/src/index.ts', import.meta.url)),
+      '@pincer/shared': fileURLToPath(new URL('./shared/src/index.ts', import.meta.url)),
     },
   },
   test: {

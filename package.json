@@ -1,9 +1,9 @@
 {
-  "name": "roughcut",
+  "name": "pincer",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Roughcut — a local, beginner-friendly ffmpeg video cutter (Paper Studio theme).",
+  "description": "Pincer — a local, beginner-friendly ffmpeg video cutter (Paper Studio theme).",
   "engines": {
     "node": ">=22"
   },

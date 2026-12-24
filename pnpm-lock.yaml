@@ -32,7 +32,7 @@ importers:
       '@fastify/static':
         specifier: ^8.3.0
         version: 8.3.0
-      '@roughcut/shared':
+      '@pincer/shared':
         specifier: workspace:*
         version: link:../shared
       fastify:
@@ -60,7 +60,7 @@ importers:
       '@fontsource-variable/onest':
         specifier: ^5.3.2
         version: 5.3.2
-      '@roughcut/shared':
+      '@pincer/shared':
         specifier: workspace:*
         version: link:../shared
       react:

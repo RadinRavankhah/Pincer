@@ -1,4 +1,4 @@
-import type { ExportPresetId } from '@roughcut/shared'
+import type { ExportPresetId } from '@pincer/shared'
 import type { ExportProgressInfo } from '../../lib/api'
 import { formatEstimateSeconds } from '../../lib/exportMath'
 

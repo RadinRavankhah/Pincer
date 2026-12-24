@@ -4,11 +4,11 @@ type PerfCounters = {
   viewerRenders: number
 }
 
-type PerfWindow = Window & { __roughcutPerf?: PerfCounters }
+type PerfWindow = Window & { __pincerPerf?: PerfCounters }
 
-/** Test-only render counter; a no-op unless an e2e harness installs window.__roughcutPerf. */
+/** Test-only render counter; a no-op unless an e2e harness installs window.__pincerPerf. */
 export function countRender(kind: keyof PerfCounters): void {
   if (typeof window === 'undefined') return
-  const counters = (window as PerfWindow).__roughcutPerf
+  const counters = (window as PerfWindow).__pincerPerf
   if (counters) counters[kind] += 1
 }

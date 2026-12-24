@@ -118,7 +118,7 @@ describe('parseMediaInfo', () => {
 
 describe('probeFile (real ffprobe on generated fixtures)', () => {
   it('probes a generated 1080p clip with audio', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'roughcut-probe-'))
+    dir = mkdtempSync(join(tmpdir(), 'pincer-probe-'))
     const file = generateVideo(dir, {
       width: 1920,
       height: 1080,
@@ -137,7 +137,7 @@ describe('probeFile (real ffprobe on generated fixtures)', () => {
   })
 
   it('probes audio and image fixtures', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'roughcut-probe-'))
+    dir = mkdtempSync(join(tmpdir(), 'pincer-probe-'))
     const audio = await probeFile(generateAudio(dir, { duration: 1.2, name: 'beat.m4a' }))
     expect(audio).toMatchObject({ kind: 'audio', width: 0, height: 0, fps: 0, hasAudio: true })
     expect(audio.duration).toBeGreaterThan(1.0)
@@ -147,7 +147,7 @@ describe('probeFile (real ffprobe on generated fixtures)', () => {
   })
 
   it('reports unreadable files as MediaProbeError', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'roughcut-probe-'))
+    dir = mkdtempSync(join(tmpdir(), 'pincer-probe-'))
     const { writeFileSync } = await import('node:fs')
     const junk = join(dir, 'not-media.mp4')
     writeFileSync(junk, 'this is not a video', 'utf8')

@@ -13,7 +13,7 @@ import { generateAudio, generateVideo } from './helpers/media'
 let dir = ''
 
 function tempDir(): string {
-  dir = mkdtempSync(join(tmpdir(), 'roughcut-builders-'))
+  dir = mkdtempSync(join(tmpdir(), 'pincer-builders-'))
   return dir
 }
 

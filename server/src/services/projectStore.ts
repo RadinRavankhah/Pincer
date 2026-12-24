@@ -8,7 +8,7 @@ import {
   type Project,
   ProjectSchema,
   slugify,
-} from '@roughcut/shared'
+} from '@pincer/shared'
 import type { ZodError } from 'zod'
 import { badRequest, conflict, notFound } from '../errors'
 import { assertSafeId } from '../paths'

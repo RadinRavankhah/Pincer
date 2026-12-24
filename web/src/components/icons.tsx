@@ -1,20 +1,13 @@
-export function BrandMark({ size = 22 }: { size?: number }) {
+export function BrandMark({ size = 24 }: { size?: number }) {
   return (
-    <svg className="brand-mark" width={size} height={size} viewBox="0 0 22 22" aria-hidden="true">
-      <rect
-        x="1"
-        y="1"
-        width="20"
-        height="20"
-        rx="5"
-        fill="none"
-        stroke="#2B4BDB"
-        strokeWidth="1.6"
-      />
-      <path d="M5.5 15.5 L16.5 6.5" stroke="#2B4BDB" strokeWidth="2.2" strokeLinecap="round" />
-      <circle cx="7" cy="7" r="1.4" fill="#1E1C19" />
-      <circle cx="15" cy="15" r="1.4" fill="#1E1C19" />
-    </svg>
+    <img
+      className="brand-mark"
+      src="/pincer-mark.png"
+      alt="Pincer"
+      height={size}
+      style={{ height: `${size}px`, width: 'auto' }}
+      draggable={false}
+    />
   )
 }
 

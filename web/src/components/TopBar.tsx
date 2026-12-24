@@ -1,4 +1,4 @@
-import { layout } from '@roughcut/shared'
+import { layout } from '@pincer/shared'
 import { useRef, useState } from 'react'
 import { exportEstimate, formatEstimateSeconds } from '../lib/exportMath'
 import { getActivePlayer } from '../lib/player'
@@ -45,7 +45,6 @@ export function TopBar() {
       <div className="tb-left">
         <span className="brand">
           <BrandMark />
-          <span className="brand-name">Roughcut</span>
         </span>
         <span className="tb-sep" aria-hidden="true" />
         <button

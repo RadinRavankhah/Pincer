@@ -1,4 +1,4 @@
-import type { Project } from '@roughcut/shared'
+import type { Project } from '@pincer/shared'
 import { useProjectStore } from '../stores/project'
 import { pushToast } from '../stores/ui'
 import { ApiError, saveProject } from './api'

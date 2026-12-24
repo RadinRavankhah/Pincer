@@ -117,7 +117,7 @@ export function multipartFile(
   filePath: string,
   options: { fieldName?: string; fileName?: string } = {},
 ): { payload: Buffer; headers: Record<string, string> } {
-  const boundary = `----roughcutTest${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
+  const boundary = `----pincerTest${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
   const name = options.fileName ?? basename(filePath)
   const head = Buffer.from(
     `--${boundary}\r\nContent-Disposition: form-data; name="${options.fieldName ?? 'file'}"; filename="${name}"\r\nContent-Type: application/octet-stream\r\n\r\n`,

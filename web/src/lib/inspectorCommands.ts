@@ -1,4 +1,4 @@
-import { layout } from '@roughcut/shared'
+import { layout } from '@pincer/shared'
 import { useEditorStore } from '../stores/editor'
 import { useProjectStore } from '../stores/project'
 import { pushToast } from '../stores/ui'

@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 const webRoot = fileURLToPath(new URL('.', import.meta.url))
-const tokenFile = fileURLToPath(new URL('../.roughcut-dev-token', import.meta.url))
+const tokenFile = fileURLToPath(new URL('../.pincer-dev-token', import.meta.url))
 
 function devToken(): string {
   try {
@@ -27,7 +27,7 @@ export default defineConfig(() => {
         '/api': {
           target: 'http://127.0.0.1:5178',
           changeOrigin: true,
-          headers: token ? { 'x-roughcut-token': token } : {},
+          headers: token ? { 'x-pincer-token': token } : {},
         },
       },
     },

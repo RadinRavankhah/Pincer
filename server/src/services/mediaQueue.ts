@@ -1,4 +1,4 @@
-import { newId } from '@roughcut/shared'
+import { newId } from '@pincer/shared'
 import { AbortedError } from './ffmpeg'
 
 export type MediaJobKind = 'proxy' | 'sprite' | 'waveform'

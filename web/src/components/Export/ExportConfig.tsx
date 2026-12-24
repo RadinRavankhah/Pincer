@@ -1,4 +1,4 @@
-import { EXPORT_PRESETS, type ExportPresetId, fmtTC, type Project } from '@roughcut/shared'
+import { EXPORT_PRESETS, type ExportPresetId, fmtTC, type Project } from '@pincer/shared'
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import { exportEstimate, exportSizeMb, formatEstimateSeconds } from '../../lib/exportMath'
 

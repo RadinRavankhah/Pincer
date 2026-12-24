@@ -1,4 +1,4 @@
-import { type Asset, clamp, layout, lookCssFilter, type Project } from '@roughcut/shared'
+import { type Asset, clamp, layout, lookCssFilter, type Project } from '@pincer/shared'
 import { mediaUrl } from './api'
 import {
   type ActiveShot,

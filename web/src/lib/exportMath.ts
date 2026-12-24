@@ -9,7 +9,7 @@ import {
   frameSize,
   type Project,
   type RatioId,
-} from '@roughcut/shared'
+} from '@pincer/shared'
 
 const TIME_FACTORS: Record<ExportPresetId, number> = {
   'mp4-1080': 1,

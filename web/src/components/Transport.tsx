@@ -1,4 +1,4 @@
-import { fmtTC, layout } from '@roughcut/shared'
+import { fmtTC, layout } from '@pincer/shared'
 import { useEffect, useRef } from 'react'
 import { jumpToCut } from '../lib/editingCommands'
 import { toggleFullscreen, togglePlayback } from '../lib/playback'

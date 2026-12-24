@@ -1,4 +1,4 @@
-import { slugify } from '@roughcut/shared'
+import { slugify } from '@pincer/shared'
 
 export function fmtBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
@@ -35,7 +35,7 @@ export function fmtDateTime(iso: string): string {
   return `${day}, ${time}`
 }
 
-/** C:\Users\me\Roughcut → ~\Roughcut (display only; never used for API calls). */
+/** C:\Users\me\Pincer → ~\Pincer (display only; never used for API calls). */
 export function prettyPath(path: string): string {
   return path
     .replace(/^[A-Za-z]:\\Users\\[^\\]+/u, '~')

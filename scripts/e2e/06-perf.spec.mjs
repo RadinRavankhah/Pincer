@@ -106,13 +106,13 @@ test('100-clip timeline drags at 50+ fps, ticks cause zero React renders, budget
   )
   await page.mouse.down()
   await page.evaluate(() => {
-    const perf = window.__roughcutPerf
+    const perf = window.__pincerPerf
     perf.frames = 0
     perf.sampleStart = performance.now()
     perf.sampling = true
     const tick = () => {
-      if (!window.__roughcutPerf?.sampling) return
-      window.__roughcutPerf.frames += 1
+      if (!window.__pincerPerf?.sampling) return
+      window.__pincerPerf.frames += 1
       requestAnimationFrame(tick)
     }
     requestAnimationFrame(tick)
@@ -123,7 +123,7 @@ test('100-clip timeline drags at 50+ fps, ticks cause zero React renders, budget
     await page.waitForTimeout(12)
   }
   const dragMetrics = await page.evaluate(() => {
-    const perf = window.__roughcutPerf
+    const perf = window.__pincerPerf
     perf.sampling = false
     const elapsed = (performance.now() - perf.sampleStart) / 1000
     return { frames: perf.frames, elapsed, fps: perf.frames / elapsed }
@@ -156,9 +156,9 @@ test('100-clip timeline drags at 50+ fps, ticks cause zero React renders, budget
     { timeout: 15_000 },
   )
   await page.waitForTimeout(500)
-  const before = await page.evaluate(() => ({ ...window.__roughcutPerf }))
+  const before = await page.evaluate(() => ({ ...window.__pincerPerf }))
   await page.waitForTimeout(600)
-  const after = await page.evaluate(() => ({ ...window.__roughcutPerf }))
+  const after = await page.evaluate(() => ({ ...window.__pincerPerf }))
   expect(after.editorRenders, 'editor React renders during playhead ticks').toBe(
     before.editorRenders,
   )

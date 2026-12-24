@@ -66,7 +66,7 @@ describe('runBinary', () => {
   it('reports a missing binary without throwing synchronously', async () => {
     let caught: unknown
     try {
-      await runBinary('roughcut-definitely-missing-binary', ['-version'])
+      await runBinary('pincer-definitely-missing-binary', ['-version'])
     } catch (error) {
       caught = error
     }
@@ -95,7 +95,7 @@ describe('runFfmpeg', () => {
   })
 
   it('aborts a running encode via AbortSignal', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'roughcut-ffmpeg-'))
+    dir = mkdtempSync(join(tmpdir(), 'pincer-ffmpeg-'))
     generateVideo(dir, { duration: 1, name: 'short.mp4' })
     const controller = new AbortController()
     setTimeout(() => controller.abort(), 120)

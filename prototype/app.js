@@ -1,5 +1,5 @@
 /* ════════════════════════════════════════════════════════════════
-   Roughcut — clickable prototype
+   Pincer — clickable prototype
    A local, beginner-friendly cutting room for ffmpeg.
 
    Everything visual is real. The footage is drawn live on a canvas
@@ -1085,7 +1085,7 @@
   function updateStatusChrome() {
     const total = totalDur();
     const shots = project.clips.length;
-    $('#statusPath').textContent = 'Saved · ~/Roughcut/' + slug(project.name);
+    $('#statusPath').textContent = 'Saved · ~/Pincer/' + slug(project.name);
     $('#statusInfo').textContent = shots ? shots + ' shot' + (shots > 1 ? 's' : '') + ' · ' + fmtTC(total) + ' · ' + project.ratio : 'No clips yet';
     $('#projectName').textContent = project.name;
     $('#undoBtn').disabled = timelineHistory.index <= 0;
@@ -1330,7 +1330,7 @@
     exportState = 'done';
     lastExport = {
       filename: filename,
-      path: '~/Roughcut/' + slug(project.name) + '/exports/' + filename,
+      path: '~/Pincer/' + slug(project.name) + '/exports/' + filename,
       meta: fmtTC(totalDur()) + ' · ' + sizeLabel(preset.id) + ' · ' + outRes(preset.id) + ' · ' + preset.title.split(' · ')[0],
       presetId: preset.id
     };

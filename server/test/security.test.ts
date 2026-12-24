@@ -85,7 +85,7 @@ describe('makeAuthHook — sse query token', () => {
     const { reply, state } = fakeReply()
     await hook(
       fakeRequest(`/api/projects/p_1/exports/j_2/events?token=${TOKEN}`, {
-        'x-roughcut-token': '',
+        'x-pincer-token': '',
       }),
       reply,
     )
@@ -111,7 +111,7 @@ describe('makeAuthHook — sse query token', () => {
     const headerWins = fakeReply()
     await hook(
       fakeRequest('/api/projects/p_1/exports/j_2/events?token=wrong', {
-        'x-roughcut-token': TOKEN,
+        'x-pincer-token': TOKEN,
       }),
       headerWins.reply,
     )

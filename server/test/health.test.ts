@@ -11,7 +11,7 @@ const PORT = 5178
 const HOST = `127.0.0.1:${PORT}`
 
 function headers(extra: Record<string, string> = {}): Record<string, string> {
-  return { host: HOST, 'x-roughcut-token': TOKEN, ...extra }
+  return { host: HOST, 'x-pincer-token': TOKEN, ...extra }
 }
 
 function fakeProbe() {
@@ -56,7 +56,7 @@ describe('GET /api/health', () => {
     const response = await app.inject({
       method: 'GET',
       url: '/api/health',
-      headers: headers({ 'x-roughcut-token': 'b'.repeat(64) }),
+      headers: headers({ 'x-pincer-token': 'b'.repeat(64) }),
     })
     expect(response.statusCode).toBe(401)
     await app.close()
@@ -110,8 +110,8 @@ describe('built web app in production mode', () => {
   let staticDir = ''
 
   function createStaticDir(): string {
-    staticDir = mkdtempSync(join(tmpdir(), 'roughcut-web-'))
-    writeFileSync(join(staticDir, 'index.html'), '<!doctype html><title>Roughcut</title>', 'utf8')
+    staticDir = mkdtempSync(join(tmpdir(), 'pincer-web-'))
+    writeFileSync(join(staticDir, 'index.html'), '<!doctype html><title>Pincer</title>', 'utf8')
     return staticDir
   }
 
@@ -125,7 +125,7 @@ describe('built web app in production mode', () => {
     const response = await app.inject({ method: 'GET', url: '/', headers: { host: HOST } })
     expect(response.statusCode).toBe(200)
     expect(response.headers['content-type']).toContain('text/html')
-    expect(response.body).toContain('Roughcut')
+    expect(response.body).toContain('Pincer')
     await app.close()
   })
 
@@ -133,7 +133,7 @@ describe('built web app in production mode', () => {
     const app = await makeApp({ staticDir: createStaticDir() })
     const spa = await app.inject({ method: 'GET', url: '/projects/abc', headers: { host: HOST } })
     expect(spa.statusCode).toBe(200)
-    expect(spa.body).toContain('Roughcut')
+    expect(spa.body).toContain('Pincer')
 
     const api = await app.inject({
       method: 'GET',
@@ -157,7 +157,7 @@ describe('binaries', () => {
   })
 
   it('resolves unavailable for a missing binary without throwing', async () => {
-    const info = await probeBinary('roughcut-definitely-missing-binary', 'ffmpeg')
+    const info = await probeBinary('pincer-definitely-missing-binary', 'ffmpeg')
     expect(info).toEqual({ available: false, version: null })
   })
 })

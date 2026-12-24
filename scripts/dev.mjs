@@ -4,7 +4,7 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const tokenFile = fileURLToPath(new URL('../.roughcut-dev-token', import.meta.url))
+const tokenFile = fileURLToPath(new URL('../.pincer-dev-token', import.meta.url))
 const isWin = process.platform === 'win32'
 const children = []
 
@@ -50,7 +50,7 @@ while (!ready && Date.now() - startedAt < 15000) {
   ready = existsSync(tokenFile) && /^[a-f0-9]{64}$/.test(readFileSync(tokenFile, 'utf8').trim())
 }
 if (!ready) {
-  console.error('[dev] server did not write .roughcut-dev-token within 15 s')
+  console.error('[dev] server did not write .pincer-dev-token within 15 s')
   shutdown(1)
 }
 

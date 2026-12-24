@@ -51,27 +51,27 @@ function openBrowser(url: string): void {
 }
 
 async function main(): Promise<void> {
-  const envPort = Number(process.env.ROUGHCUT_PORT)
+  const envPort = Number(process.env.PINCER_PORT)
   const preferred = Number.isInteger(envPort) && envPort > 0 ? envPort : DEV_PORT
   const port = await pickPort(DEV_HOST, preferred)
   const token = PROD ? randomBytes(32).toString('hex') : devToken()
   const staticDir = PROD && existsSync(WEB_DIST_DIR) ? WEB_DIST_DIR : undefined
   if (PROD && !staticDir) {
-    console.warn('[roughcut] web/dist missing — run `pnpm build` first (serving the API only).')
+    console.warn('[pincer] web/dist missing — run `pnpm build` first (serving the API only).')
   }
 
   const app = await createApp({ token, port, ...(staticDir ? { staticDir } : {}) })
   await app.listen({ host: DEV_HOST, port })
   console.log(
-    `[roughcut] server v${APP_VERSION} on http://${DEV_HOST}:${port} (${PROD ? 'prod' : 'dev'})`,
+    `[pincer] server v${APP_VERSION} on http://${DEV_HOST}:${port} (${PROD ? 'prod' : 'dev'})`,
   )
 
   if (PROD) {
     const url = `http://${DEV_HOST}:${port}/?token=${token}`
-    console.log(`[roughcut] open: ${url}`)
+    console.log(`[pincer] open: ${url}`)
     if (!NO_OPEN) openBrowser(url)
   } else {
-    console.log('[roughcut] dev token ready in .roughcut-dev-token (start Vite with `pnpm dev`)')
+    console.log('[pincer] dev token ready in .pincer-dev-token (start Vite with `pnpm dev`)')
   }
 
   const shutdown = async () => {
@@ -86,6 +86,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  console.error('[roughcut] failed to start:', error)
+  console.error('[pincer] failed to start:', error)
   process.exitCode = 1
 })

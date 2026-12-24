@@ -1,4 +1,4 @@
-import type { Project } from '@roughcut/shared'
+import type { Project } from '@pincer/shared'
 import { useEditorStore } from '../stores/editor'
 import { useProjectStore } from '../stores/project'
 import { useSystemStore } from '../stores/system'

@@ -8,7 +8,7 @@ import {
   shotAtTime,
   transitionDef,
   trimShot as trimShotOperation,
-} from '@roughcut/shared'
+} from '@pincer/shared'
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { mediaUrl } from '../lib/api'

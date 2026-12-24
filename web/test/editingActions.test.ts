@@ -1,4 +1,4 @@
-import { createEmptyProject, layout, makeLook, type Project } from '@roughcut/shared'
+import { createEmptyProject, layout, makeLook, type Project } from '@pincer/shared'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useProjectStore } from '../src/stores/project'
 
