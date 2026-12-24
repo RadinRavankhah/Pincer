@@ -2,14 +2,19 @@ import { z } from 'zod'
 import { EXPORT_PRESET_IDS } from './exports'
 import { RATIO_IDS } from './frames'
 import { newId } from './ids'
-import { layout } from './layout'
 import type { LookValues } from './looks'
+import { migrateToV2 } from './migrate'
 import { TEXT_STYLE_IDS, type TextStyleId } from './styles'
-import { TRANSITION_IDS, type TransitionId } from './transitions'
+import { TRANSITION_DURATION, TRANSITION_IDS, type TransitionId } from './transitions'
 
 export const MIN_SHOT_SOURCE = 0.3
+export const MIN_AUDIO_SOURCE = 0.3
+export const DEFAULT_STILL_DURATION = 4
+export const MAX_STILL_DURATION = 300
+export const MAX_TIMELINE_TIME = 86_400
 const EPSILON = 1e-6
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
+const round6 = (value: number): number => Math.round(value * 1e6) / 1e6
 
 export const LOOK_RANGES = {
   exposure: [-0.3, 0.3],
@@ -20,6 +25,7 @@ export const LOOK_RANGES = {
 } as const
 
 const IdSchema = z.string().min(1).max(64)
+const TimeSchema = z.number().min(0).max(MAX_TIMELINE_TIME)
 const JobStateSchema = z.enum(['none', 'pending', 'building', 'ready', 'failed'])
 
 export const LookSchema = z.object({
@@ -56,6 +62,8 @@ export const AssetSchema = z.object({
 export const ShotSchema = z.object({
   id: IdSchema,
   assetId: IdSchema,
+  /** Absolute timeline start in seconds. */
+  start: TimeSchema,
   srcIn: z.number().nonnegative(),
   srcOut: z.number().positive(),
   speed: z.number().min(0.25).max(4),
@@ -64,9 +72,23 @@ export const ShotSchema = z.object({
   transition: z.enum(TRANSITION_IDS).nullable(),
 })
 
-export const MusicSchema = z.object({
+export const AUDIO_CLIP_ROLES = ['source', 'music'] as const
+export type AudioClipRole = (typeof AUDIO_CLIP_ROLES)[number]
+
+export const AudioClipSchema = z.object({
+  id: IdSchema,
   assetId: IdSchema,
+  role: z.enum(AUDIO_CLIP_ROLES),
+  /** Absolute timeline start in seconds. */
+  start: TimeSchema,
+  srcIn: z.number().nonnegative(),
+  srcOut: z.number().positive(),
+  speed: z.number().min(0.25).max(4),
+  pitch: z.boolean(),
   volume: z.number().min(0).max(1),
+  muted: z.boolean(),
+  /** Set only while this source clip is linked to a video shot. */
+  linkedShotId: IdSchema.nullable(),
 })
 
 export const SoundSchema = z.object({
@@ -82,13 +104,13 @@ export const TextSchema = z.object({
   color: z.string().regex(HEX_COLOR, 'Use a #RRGGBB colour.'),
   x: z.number().min(0.08).max(0.92),
   y: z.number().min(0.08).max(0.92),
-  start: z.number().nonnegative(),
-  end: z.number().nonnegative(),
+  start: TimeSchema,
+  end: TimeSchema,
 })
 
 export const CaptionCueSchema = z.object({
-  start: z.number().nonnegative(),
-  end: z.number().nonnegative(),
+  start: TimeSchema,
+  end: TimeSchema,
   text: z.string().min(1).max(300),
 })
 
@@ -105,7 +127,7 @@ export const CanvasSchema = z.object({
 
 export const ProjectSchema = z
   .object({
-    version: z.literal(1),
+    version: z.literal(2),
     id: IdSchema,
     rev: z.number().int().nonnegative(),
     name: z.string().min(1).max(80),
@@ -114,7 +136,7 @@ export const ProjectSchema = z
     canvas: CanvasSchema,
     assets: z.array(AssetSchema),
     shots: z.array(ShotSchema),
-    music: MusicSchema.nullable(),
+    audioClips: z.array(AudioClipSchema),
     sound: SoundSchema,
     text: TextSchema.nullable(),
     captions: CaptionsSchema.nullable(),
@@ -124,6 +146,8 @@ export const ProjectSchema = z
     const issue = (path: Array<string | number>, message: string) => {
       ctx.addIssue({ code: 'custom', message, path })
     }
+    const durationOf = (clip: { srcIn: number; srcOut: number; speed: number }): number =>
+      round6((clip.srcOut - clip.srcIn) / clip.speed)
 
     const assetsById = new Map<string, Asset>()
     project.assets.forEach((asset, index) => {
@@ -134,49 +158,158 @@ export const ProjectSchema = z
       assetsById.set(asset.id, asset)
     })
 
-    const shotIds = new Set<string>()
+    const shotsById = new Map<string, Shot>()
     project.shots.forEach((shot, index) => {
-      if (shotIds.has(shot.id)) issue(['shots', index, 'id'], `Duplicate shot id: ${shot.id}`)
-      shotIds.add(shot.id)
+      if (shotsById.has(shot.id)) issue(['shots', index, 'id'], `Duplicate shot id: ${shot.id}`)
+      shotsById.set(shot.id, shot)
 
+      const asset = assetsById.get(shot.assetId)
+      const duration = durationOf(shot)
+      if (shot.start + duration > MAX_TIMELINE_TIME + EPSILON) {
+        issue(['shots', index, 'start'], 'The shot extends past the maximum timeline length.')
+      }
       if (shot.srcOut - shot.srcIn < MIN_SHOT_SOURCE - EPSILON) {
         issue(['shots', index, 'srcOut'], 'A shot needs at least 0.3 s of source.')
       }
 
-      const asset = assetsById.get(shot.assetId)
       if (!asset) {
         issue(['shots', index, 'assetId'], `Unknown asset: ${shot.assetId}`)
+      } else if (asset.kind === 'image') {
+        if (shot.srcIn > EPSILON)
+          issue(['shots', index, 'srcIn'], 'A still image starts at source 0.')
+        if (shot.speed !== 1) issue(['shots', index, 'speed'], 'A still image cannot change speed.')
+        if (shot.srcOut > MAX_STILL_DURATION + EPSILON) {
+          issue(
+            ['shots', index, 'srcOut'],
+            `A still image can last at most ${MAX_STILL_DURATION} s.`,
+          )
+        }
+      } else if (asset.kind === 'video') {
+        if (asset.duration > 0 && shot.srcOut > asset.duration + EPSILON) {
+          issue(
+            ['shots', index, 'srcOut'],
+            `Source ends at ${shot.srcOut.toFixed(2)} s but ${asset.name} is only ${asset.duration.toFixed(2)} s long.`,
+          )
+        }
+      } else {
+        issue(['shots', index, 'assetId'], 'Shots can only use video or image assets.')
+      }
+
+      if (index === 0) {
+        if (shot.transition !== null) {
+          issue(['shots', index, 'transition'], 'A transition needs a previous shot.')
+        }
         return
       }
-      if (asset.kind !== 'video') {
-        issue(['shots', index, 'assetId'], 'Shots can only use video assets.')
+
+      const previous = project.shots[index - 1]
+      if (!previous) return
+      if (shot.start < previous.start - EPSILON) {
+        issue(['shots', index, 'start'], 'Shots must be sorted by start time.')
         return
       }
-      if (asset.duration > 0 && shot.srcOut > asset.duration + EPSILON) {
+      const previousDuration = durationOf(previous)
+      const previousEnd = round6(previous.start + previousDuration)
+      const overlap = round6(previousEnd - shot.start)
+      if (shot.transition !== null) {
+        const expected = round6(Math.min(TRANSITION_DURATION, previousDuration, duration))
+        if (Math.abs(overlap - expected) > EPSILON) {
+          issue(
+            ['shots', index, 'transition'],
+            'A transition must overlap the previous shot by the standard transition length.',
+          )
+        }
+      } else if (overlap > EPSILON) {
         issue(
-          ['shots', index, 'srcOut'],
-          `Source ends at ${shot.srcOut.toFixed(2)} s but ${asset.name} is only ${asset.duration.toFixed(2)} s long.`,
+          ['shots', index, 'start'],
+          'Shots overlap. Add a transition or leave a gap between them.',
         )
       }
     })
 
-    if (project.music) {
-      const asset = assetsById.get(project.music.assetId)
-      if (!asset) {
-        issue(['music', 'assetId'], `Unknown asset: ${project.music.assetId}`)
-      } else if (asset.kind !== 'audio') {
-        issue(['music', 'assetId'], 'Music must point at an audio asset.')
+    const linkedByShot = new Map<string, number>()
+    const audioIds = new Set<string>()
+    project.audioClips.forEach((clip, index) => {
+      if (audioIds.has(clip.id))
+        issue(['audioClips', index, 'id'], `Duplicate audio clip id: ${clip.id}`)
+      audioIds.add(clip.id)
+      const duration = durationOf(clip)
+      if (clip.start + duration > MAX_TIMELINE_TIME + EPSILON) {
+        issue(
+          ['audioClips', index, 'start'],
+          'The audio clip extends past the maximum timeline length.',
+        )
       }
-    }
-
-    const total = layout(project).total
+      if (clip.srcOut - clip.srcIn < MIN_AUDIO_SOURCE - EPSILON) {
+        issue(['audioClips', index, 'srcOut'], 'An audio clip needs at least 0.3 s of source.')
+      }
+      const asset = assetsById.get(clip.assetId)
+      if (!asset) {
+        issue(['audioClips', index, 'assetId'], `Unknown asset: ${clip.assetId}`)
+        return
+      }
+      if (asset.duration > 0 && clip.srcOut > asset.duration + EPSILON) {
+        issue(
+          ['audioClips', index, 'srcOut'],
+          `Audio ends at ${clip.srcOut.toFixed(2)} s but ${asset.name} is only ${asset.duration.toFixed(2)} s long.`,
+        )
+      }
+      if (clip.role === 'source') {
+        if (asset.kind !== 'video' || !asset.hasAudio) {
+          issue(['audioClips', index, 'assetId'], 'Source audio must come from a video with sound.')
+        }
+        if (clip.linkedShotId !== null) {
+          const shot = shotsById.get(clip.linkedShotId)
+          if (!shot) {
+            issue(['audioClips', index, 'linkedShotId'], 'Linked shot does not exist.')
+          } else {
+            if (shot.assetId !== clip.assetId) {
+              issue(
+                ['audioClips', index, 'assetId'],
+                'Linked audio must use the same asset as its shot.',
+              )
+            }
+            if (Math.abs(clip.start - shot.start) > EPSILON) {
+              issue(['audioClips', index, 'start'], 'Linked audio must start with its shot.')
+            }
+            if (
+              Math.abs(clip.srcIn - shot.srcIn) > EPSILON ||
+              Math.abs(clip.srcOut - shot.srcOut) > EPSILON
+            ) {
+              issue(
+                ['audioClips', index, 'srcIn'],
+                'Linked audio must match its shot source range.',
+              )
+            }
+            if (clip.speed !== shot.speed || clip.pitch !== shot.pitch) {
+              issue(
+                ['audioClips', index, 'speed'],
+                'Linked audio must match its shot speed and pitch.',
+              )
+            }
+            const count = linkedByShot.get(shot.id) ?? 0
+            if (count > 0) {
+              issue(
+                ['audioClips', index, 'linkedShotId'],
+                'A shot can have only one linked audio clip.',
+              )
+            }
+            linkedByShot.set(shot.id, count + 1)
+          }
+        }
+      } else {
+        if (asset.kind !== 'audio') {
+          issue(['audioClips', index, 'assetId'], 'Music/audio clips must use an audio asset.')
+        }
+        if (clip.linkedShotId !== null) {
+          issue(['audioClips', index, 'linkedShotId'], 'Only source audio can link to a shot.')
+        }
+      }
+    })
 
     if (project.text) {
       if (project.text.start >= project.text.end) {
         issue(['text', 'end'], 'Text must end after it starts.')
-      }
-      if (project.text.end > total + EPSILON) {
-        issue(['text', 'end'], 'Text ends after the cut ends.')
       }
     }
 
@@ -191,9 +324,6 @@ export const ProjectSchema = z
             ['captions', 'cues', index, 'start'],
             'Captions must be sorted and must not overlap.',
           )
-        }
-        if (cue.end > total + EPSILON) {
-          issue(['captions', 'cues', index, 'end'], 'A caption extends past the end of the cut.')
         }
         previousEnd = Math.max(previousEnd, cue.end)
       })
@@ -212,7 +342,7 @@ export type Look = z.infer<typeof LookSchema>
 export type Asset = z.infer<typeof AssetSchema>
 export type Shot = z.infer<typeof ShotSchema>
 export type ShotLook = Look
-export type MusicBed = z.infer<typeof MusicSchema>
+export type AudioClip = z.infer<typeof AudioClipSchema>
 export type SoundSettings = z.infer<typeof SoundSchema>
 export type TextOverlay = z.infer<typeof TextSchema>
 export type CaptionCue = z.infer<typeof CaptionCueSchema>
@@ -223,12 +353,18 @@ export type ShotTransition = TransitionId
 export type TextOrCaptionStyle = TextStyleId
 export type { LookValues }
 
+/** Parse a v1 or v2 document, migrating v1 in memory before validating v2. */
 export function parseProject(input: unknown): Project {
-  return ProjectSchema.parse(input)
+  return ProjectSchema.parse(migrateToV2(input))
 }
 
 export function safeParseProject(input: unknown) {
-  return ProjectSchema.safeParse(input)
+  return ProjectSchema.safeParse(migrateToV2(input))
+}
+
+/** Validate and return the migrated v2 document. */
+export function migrateProject(input: unknown): Project {
+  return parseProject(input)
 }
 
 export interface CreateEmptyProjectOptions {
@@ -240,7 +376,7 @@ export interface CreateEmptyProjectOptions {
 export function createEmptyProject(opts: CreateEmptyProjectOptions = {}): Project {
   const now = opts.now ?? new Date().toISOString()
   return {
-    version: 1,
+    version: 2,
     id: opts.id ?? newId('p'),
     rev: 0,
     name: opts.name ?? 'Untitled cut',
@@ -249,7 +385,7 @@ export function createEmptyProject(opts: CreateEmptyProjectOptions = {}): Projec
     canvas: { ratio: '16:9', fps: 30, ratioChanged: false },
     assets: [],
     shots: [],
-    music: null,
+    audioClips: [],
     sound: { originalVolume: 1, ducking: false, normalize: false },
     text: null,
     captions: null,

@@ -1,7 +1,19 @@
 import { newId } from './ids'
-import { layout, type ProjectLayoutShot } from './layout'
-import { MIN_SHOT_SOURCE, type Project, type Shot } from './project'
+import { layout, type ProjectLayoutShot, shotDuration, transitionOverlap } from './layout'
+import { makeLook } from './looks'
+import {
+  type Asset,
+  type AudioClip,
+  DEFAULT_STILL_DURATION,
+  MAX_STILL_DURATION,
+  MAX_TIMELINE_TIME,
+  MIN_AUDIO_SOURCE,
+  MIN_SHOT_SOURCE,
+  type Project,
+  type Shot,
+} from './project'
 import type { TransitionId } from './transitions'
+import { TRANSITION_IDS } from './transitions'
 
 const EPSILON = 1e-6
 const round6 = (value: number): number => Math.round(value * 1e6) / 1e6
@@ -12,6 +24,125 @@ export interface ShotAtTime {
   shot: Shot
   placed: ProjectLayoutShot
   index: number
+}
+
+interface Snapshot {
+  shots: Shot[]
+  audioClips: AudioClip[]
+}
+
+function snapshot(project: Project): Snapshot {
+  return {
+    shots: project.shots.map((shot) => ({ ...shot, look: { ...shot.look } })),
+    audioClips: project.audioClips.map((clip) => ({ ...clip })),
+  }
+}
+
+function restore(project: Project, snap: Snapshot): void {
+  project.shots = snap.shots
+  project.audioClips = snap.audioClips
+}
+
+function sortShots(project: Project): void {
+  project.shots.sort((a, b) => a.start - b.start || a.id.localeCompare(b.id))
+}
+
+function assetFor(project: Project, assetId: string): Asset | undefined {
+  return project.assets.find((asset) => asset.id === assetId)
+}
+
+function isImageShot(project: Project, shot: Shot): boolean {
+  return assetFor(project, shot.assetId)?.kind === 'image'
+}
+
+function shotEnd(shot: Shot): number {
+  return round6(shot.start + shotDuration(shot))
+}
+
+export function sourceAudioForShot(project: Project, shotId: string): AudioClip | undefined {
+  return project.audioClips.find((clip) => clip.linkedShotId === shotId)
+}
+
+function removeLinkedAudio(project: Project, shotId: string): void {
+  project.audioClips = project.audioClips.filter((clip) => clip.linkedShotId !== shotId)
+}
+
+function syncLinkedAudio(project: Project, shot: Shot): void {
+  const asset = assetFor(project, shot.assetId)
+  const canHaveAudio = Boolean(asset && asset.kind === 'video' && asset.hasAudio)
+  if (!canHaveAudio) {
+    removeLinkedAudio(project, shot.id)
+    return
+  }
+  for (const clip of project.audioClips) {
+    if (clip.linkedShotId !== shot.id) continue
+    clip.start = shot.start
+    clip.srcIn = shot.srcIn
+    clip.srcOut = shot.srcOut
+    clip.speed = shot.speed
+    clip.pitch = shot.pitch
+  }
+}
+
+function candidateCollides(
+  project: Project,
+  start: number,
+  end: number,
+  ignoreIds: readonly string[],
+): boolean {
+  for (const other of project.shots) {
+    if (ignoreIds.includes(other.id)) continue
+    const otherStart = other.start
+    const otherEnd = shotEnd(other)
+    if (start < otherEnd - EPSILON && otherStart < end - EPSILON) return true
+  }
+  return false
+}
+
+function shotsValid(project: Project): boolean {
+  const shots = project.shots
+  for (let index = 0; index < shots.length; index += 1) {
+    const shot = shots[index]
+    if (!shot) return false
+    if (!Number.isFinite(shot.start) || shot.start < -EPSILON) return false
+    if (shot.start > MAX_TIMELINE_TIME + EPSILON) return false
+    if (shotEnd(shot) > MAX_TIMELINE_TIME + EPSILON) return false
+    if (index === 0) {
+      if (shot.transition !== null) return false
+      continue
+    }
+    const previous = shots[index - 1]
+    if (!previous) return false
+    if (shot.start < previous.start - EPSILON) return false
+    const previousDuration = shotDuration(previous)
+    const previousEnd = round6(previous.start + previousDuration)
+    const overlap = round6(previousEnd - shot.start)
+    if (shot.transition !== null) {
+      const expected = transitionOverlap(previousDuration, shotDuration(shot))
+      if (Math.abs(overlap - expected) > EPSILON) return false
+    } else if (overlap > EPSILON) {
+      return false
+    }
+  }
+  return true
+}
+
+/** Recompute transitioned successors so their standard overlap follows a changed neighbour. */
+function normalizeForward(project: Project, fromIndex: number): void {
+  for (let index = fromIndex + 1; index < project.shots.length; index += 1) {
+    const previous = project.shots[index - 1]
+    const current = project.shots[index]
+    if (!previous || !current) break
+    if (current.transition === null) continue
+    const previousEnd = round6(previous.start + shotDuration(previous))
+    const overlap = transitionOverlap(shotDuration(previous), shotDuration(current))
+    const desired = round6(previousEnd - overlap)
+    if (Math.abs(current.start - desired) > EPSILON) {
+      current.start = desired
+      syncLinkedAudio(project, current)
+    }
+  }
+  sortShots(project)
 }
 
 export function shotAtTime(project: Project, time: number): ShotAtTime | null {
@@ -33,123 +164,111 @@ function placedShot(project: Project, shotId: string): ShotAtTime | null {
   return shot && placed ? { shot, placed, index } : null
 }
 
-/** Text and captions use timeline seconds, so shorten or remove them when the cut shrinks. */
-export function clampOverlaysToCut(project: Project): void {
-  const total = layout(project).total
-  if (total <= EPSILON) {
-    project.text = null
-    if (project.captions) project.captions.cues = []
-    return
-  }
-  if (project.text) {
-    if (project.text.start >= total - EPSILON) {
-      project.text = null
-    } else {
-      project.text.end = round6(Math.min(project.text.end, total))
-      if (project.text.end <= project.text.start + EPSILON) project.text = null
-    }
-  }
-  if (project.captions) {
-    project.captions.cues = project.captions.cues
-      .map((cue) => ({ ...cue, end: round6(Math.min(cue.end, total)) }))
-      .filter((cue) => cue.start < total - EPSILON && cue.end > cue.start + EPSILON)
-  }
-}
-
-/** Trim one edge by a source-time delta (timeline px / pxPerSec × speed at the caller). */
+/** Trim one edge. Non-rippling: gaps are allowed to appear, neighbours never move unless a transition seam forces an overlap update. */
 export function trimShot(
   project: Project,
   shotId: string,
   edge: 'in' | 'out',
   sourceDelta: number,
 ): boolean {
-  const shot = project.shots.find((candidate) => candidate.id === shotId)
-  if (!shot || !Number.isFinite(sourceDelta)) return false
-  const asset = project.assets.find((candidate) => candidate.id === shot.assetId)
-  if (!asset) return false
-  const before = edge === 'in' ? shot.srcIn : shot.srcOut
-  if (edge === 'in') {
-    shot.srcIn = round6(clamp(shot.srcIn + sourceDelta, 0, shot.srcOut - MIN_SHOT_SOURCE))
-  } else {
-    shot.srcOut = round6(
-      clamp(shot.srcOut + sourceDelta, shot.srcIn + MIN_SHOT_SOURCE, asset.duration),
-    )
-  }
-  const changed = (edge === 'in' ? shot.srcIn : shot.srcOut) !== before
-  if (changed) clampOverlaysToCut(project)
-  return changed
-}
-
-/** Split one shot at a timeline second. Returns the new right-hand shot id. */
-export function splitShotAt(project: Project, shotId: string, time: number): string | null {
   const found = placedShot(project, shotId)
-  if (!found || !Number.isFinite(time)) return null
-  const { shot, placed, index } = found
-  const minimumOutput = MIN_SHOT_SOURCE / shot.speed
-  if (
-    time - placed.start < minimumOutput - EPSILON ||
-    placed.end - time < minimumOutput - EPSILON
-  ) {
-    return null
+  if (!found || !Number.isFinite(sourceDelta)) return false
+  const { shot, index } = found
+  const asset = assetFor(project, shot.assetId)
+  if (!asset) return false
+  const image = asset.kind === 'image'
+  const before = JSON.stringify({ shots: project.shots, audioClips: project.audioClips })
+  const snap = snapshot(project)
+
+  if (edge === 'out') {
+    const currentDuration = shotDuration(shot)
+    let desiredDuration = currentDuration + (image ? sourceDelta : sourceDelta / shot.speed)
+    const minDuration = image ? MIN_SHOT_SOURCE : MIN_SHOT_SOURCE / shot.speed
+    let maxDuration = image ? MAX_STILL_DURATION : (asset.duration - shot.srcIn) / shot.speed
+    const next = project.shots[index + 1]
+    if (next && next.transition === null) {
+      // Stop at the next clip instead of overlapping it.
+      const room = round6(next.start - shot.start)
+      if (room < minDuration - EPSILON) return false
+      maxDuration = Math.min(maxDuration, room)
+    }
+    desiredDuration = clamp(desiredDuration, minDuration, maxDuration)
+    if (Math.abs(desiredDuration - currentDuration) <= EPSILON) return false
+    if (image) {
+      shot.srcIn = 0
+      shot.srcOut = round6(desiredDuration)
+    } else {
+      shot.srcOut = round6(shot.srcIn + desiredDuration * shot.speed)
+    }
+    syncLinkedAudio(project, shot)
+    normalizeForward(project, index)
+    sortShots(project)
+    if (!shotsValid(project)) {
+      restore(project, snap)
+      return false
+    }
+    return JSON.stringify({ shots: project.shots, audioClips: project.audioClips }) !== before
   }
-  const sourceCut = round6(shot.srcIn + (time - placed.start) * shot.speed)
-  if (
-    sourceCut - shot.srcIn < MIN_SHOT_SOURCE - EPSILON ||
-    shot.srcOut - sourceCut < MIN_SHOT_SOURCE - EPSILON
-  ) {
-    return null
+
+  // Trim in: move the start edge and keep the right end fixed.
+  const previous = project.shots[index - 1]
+  const previousEnd = previous ? shotEnd(previous) : 0
+  const oldEnd = shotEnd(shot)
+  const currentDuration = shotDuration(shot)
+  const desiredOutputStart = round6(shot.start + (image ? sourceDelta : sourceDelta / shot.speed))
+  let start = Math.max(0, desiredOutputStart)
+  let brokeTransition = false
+
+  if (shot.transition !== null) {
+    brokeTransition = true
+    shot.transition = null
+    if (start < previousEnd) start = previousEnd
+  } else if (start < previousEnd) {
+    start = previousEnd
   }
-  const right: Shot = {
-    ...shot,
-    id: newId('s'),
-    look: { ...shot.look },
-    srcIn: sourceCut,
-    transition: null,
+  // A trim-in cannot pass the right edge or leave less than the minimum duration.
+  const minOutput = image ? MIN_SHOT_SOURCE : MIN_SHOT_SOURCE / shot.speed
+  if (start > oldEnd - minOutput + EPSILON) {
+    if (!brokeTransition) {
+      restore(project, snap)
+      return false
+    }
+    start = Math.max(shot.start, previousEnd)
+    if (start > oldEnd - minOutput + EPSILON) {
+      restore(project, snap)
+      return false
+    }
   }
-  shot.srcOut = sourceCut
-  project.shots.splice(index + 1, 0, right)
-  return right.id
+  const newDuration = round6(oldEnd - start)
+  if (image) {
+    shot.srcIn = 0
+    shot.srcOut = round6(newDuration)
+    shot.start = round6(start)
+  } else {
+    const newSrcIn = round6(shot.srcOut - newDuration * shot.speed)
+    if (newSrcIn < -EPSILON) {
+      restore(project, snap)
+      return false
+    }
+    shot.srcIn = Math.max(0, newSrcIn)
+    shot.start = round6(start)
+    if (shot.srcOut - shot.srcIn < MIN_SHOT_SOURCE - EPSILON) {
+      restore(project, snap)
+      return false
+    }
+  }
+  syncLinkedAudio(project, shot)
+  if (brokeTransition) normalizeForward(project, index)
+  sortShots(project)
+  if (!shotsValid(project)) {
+    restore(project, snap)
+    return false
+  }
+  void currentDuration
+  return JSON.stringify({ shots: project.shots, audioClips: project.audioClips }) !== before
 }
 
-export function reorderShot(project: Project, shotId: string, targetIndex: number): boolean {
-  const from = project.shots.findIndex((shot) => shot.id === shotId)
-  if (from < 0 || !Number.isFinite(targetIndex)) return false
-  const to = clamp(Math.round(targetIndex), 0, project.shots.length - 1)
-  if (from === to) return false
-  const [shot] = project.shots.splice(from, 1)
-  if (!shot) return false
-  project.shots.splice(to, 0, shot)
-  const first = project.shots[0]
-  if (first) first.transition = null
-  clampOverlaysToCut(project)
-  return true
-}
-
-export function setShotSpeed(project: Project, shotId: string, speed: number): boolean {
-  const shot = project.shots.find((candidate) => candidate.id === shotId)
-  if (!shot || !Number.isFinite(speed)) return false
-  const next = round6(clamp(speed, 0.25, 4))
-  if (next === shot.speed) return false
-  shot.speed = next
-  clampOverlaysToCut(project)
-  return true
-}
-
-export function setShotTransition(
-  project: Project,
-  shotId: string,
-  transition: TransitionId | null,
-): boolean {
-  const index = project.shots.findIndex((shot) => shot.id === shotId)
-  if (index <= 0) return false
-  const shot = project.shots[index]
-  if (!shot || shot.transition === transition) return false
-  shot.transition = transition
-  clampOverlaysToCut(project)
-  return true
-}
-
-/** Set a shot edge to the source time under the playhead; refuses sub-minimum results. */
+/** Set a shot edge from an absolute timeline time under the playhead. */
 export function trimShotAt(
   project: Project,
   shotId: string,
@@ -160,28 +279,375 @@ export function trimShotAt(
   if (!found || !Number.isFinite(time)) return false
   const { shot, placed } = found
   if (time < placed.start - EPSILON || time > placed.end + EPSILON) return false
-  const source = round6(shot.srcIn + (time - placed.start) * shot.speed)
   if (edge === 'in') {
-    if (source <= shot.srcIn + EPSILON || shot.srcOut - source < MIN_SHOT_SOURCE - EPSILON) {
-      return false
-    }
-    shot.srcIn = source
-  } else {
-    if (source >= shot.srcOut - EPSILON || source - shot.srcIn < MIN_SHOT_SOURCE - EPSILON) {
-      return false
-    }
-    shot.srcOut = source
+    const sourceDelta = (time - placed.start) * shot.speed
+    return trimShot(project, shotId, 'in', sourceDelta)
   }
-  clampOverlaysToCut(project)
-  return true
+  const sourceDelta = (time - placed.end) * shot.speed
+  return trimShot(project, shotId, 'out', sourceDelta)
+}
+
+/** Split at an absolute timeline second. Returns the new right-hand shot id. */
+export function splitShotAt(project: Project, shotId: string, time: number): string | null {
+  const found = placedShot(project, shotId)
+  if (!found || !Number.isFinite(time)) return null
+  const { shot, placed, index } = found
+  const image = isImageShot(project, shot)
+  const speed = shot.speed
+  const minimumOutput = image ? MIN_SHOT_SOURCE : MIN_SHOT_SOURCE / speed
+  if (
+    time - placed.start < minimumOutput - EPSILON ||
+    placed.end - time < minimumOutput - EPSILON
+  ) {
+    return null
+  }
+  const leftDuration = round6(time - placed.start)
+  const rightDuration = round6(placed.end - time)
+  if (image) {
+    const right: Shot = {
+      ...shot,
+      id: newId('s'),
+      start: round6(time),
+      srcIn: 0,
+      srcOut: rightDuration,
+      speed: 1,
+      pitch: false,
+      look: { ...shot.look },
+      transition: null,
+    }
+    shot.srcOut = leftDuration
+    project.shots.splice(index + 1, 0, right)
+    return right.id
+  }
+
+  const sourceCut = round6(shot.srcIn + leftDuration * speed)
+  if (
+    sourceCut - shot.srcIn < MIN_SHOT_SOURCE - EPSILON ||
+    shot.srcOut - sourceCut < MIN_SHOT_SOURCE - EPSILON
+  ) {
+    return null
+  }
+  const right: Shot = {
+    ...shot,
+    id: newId('s'),
+    start: round6(time),
+    srcIn: sourceCut,
+    look: { ...shot.look },
+    transition: null,
+  }
+  const originalOut = shot.srcOut
+  shot.srcOut = sourceCut
+  project.shots.splice(index + 1, 0, right)
+
+  const linked = sourceAudioForShot(project, shot.id)
+  if (linked) {
+    linked.srcOut = sourceCut
+    const rightAudio: AudioClip = {
+      ...linked,
+      id: newId('ac'),
+      start: right.start,
+      srcIn: sourceCut,
+      srcOut: originalOut,
+      linkedShotId: right.id,
+    }
+    project.audioClips.push(rightAudio)
+  }
+  return right.id
 }
 
 export function removeShotFromProject(project: Project, shotId: string): boolean {
   const index = project.shots.findIndex((shot) => shot.id === shotId)
   if (index < 0) return false
   project.shots.splice(index, 1)
-  const first = project.shots[0]
-  if (first) first.transition = null
-  clampOverlaysToCut(project)
+  removeLinkedAudio(project, shotId)
+  const next = project.shots[index]
+  if (next && next.transition !== null) next.transition = null
+  sortShots(project)
   return true
+}
+
+/** Delete audio; deleting linked source audio removes the linked video too. */
+export function removeAudioClipFromProject(project: Project, audioClipId: string): boolean {
+  const clip = project.audioClips.find((candidate) => candidate.id === audioClipId)
+  if (!clip) return false
+  if (clip.linkedShotId) {
+    return removeShotFromProject(project, clip.linkedShotId)
+  }
+  project.audioClips = project.audioClips.filter((candidate) => candidate.id !== audioClipId)
+  return true
+}
+
+export function moveShotTo(project: Project, shotId: string, start: number): boolean {
+  const shot = project.shots.find((candidate) => candidate.id === shotId)
+  if (!shot || !Number.isFinite(start)) return false
+  const nextStart = round6(Math.max(0, start))
+  if (Math.abs(shot.start - nextStart) <= EPSILON) return false
+  const snap = snapshot(project)
+  const index = project.shots.findIndex((candidate) => candidate.id === shotId)
+  const oldNext = project.shots[index + 1]
+  if (oldNext) oldNext.transition = null
+  const duration = shotDuration(shot)
+  const newEnd = round6(nextStart + duration)
+  if (newEnd > MAX_TIMELINE_TIME + EPSILON) return false
+  if (candidateCollides(project, nextStart, newEnd, [shot.id])) return false
+  shot.transition = null
+  shot.start = nextStart
+  syncLinkedAudio(project, shot)
+  sortShots(project)
+  const newIndex = project.shots.findIndex((candidate) => candidate.id === shotId)
+  const newNext = project.shots[newIndex + 1]
+  if (newNext && newNext.transition !== null) newNext.transition = null
+  if (!shotsValid(project)) {
+    restore(project, snap)
+    return false
+  }
+  return true
+}
+
+export function setShotSpeed(project: Project, shotId: string, speed: number): boolean {
+  const index = project.shots.findIndex((shot) => shot.id === shotId)
+  if (index < 0 || !Number.isFinite(speed)) return false
+  const shot = project.shots[index]
+  if (!shot || isImageShot(project, shot)) return false
+  const next = round6(clamp(speed, 0.25, 4))
+  if (Math.abs(next - shot.speed) <= EPSILON) return false
+  const snap = snapshot(project)
+  shot.speed = next
+  if (shot.transition !== null && index > 0) {
+    const previous = project.shots[index - 1]
+    if (previous) {
+      const previousEnd = shotEnd(previous)
+      shot.start = round6(
+        previousEnd - transitionOverlap(shotDuration(previous), shotDuration(shot)),
+      )
+    }
+  }
+  syncLinkedAudio(project, shot)
+  normalizeForward(project, index)
+  sortShots(project)
+  if (!shotsValid(project)) {
+    restore(project, snap)
+    return false
+  }
+  return true
+}
+
+export function setShotPitch(project: Project, shotId: string, pitch: boolean): boolean {
+  const shot = project.shots.find((candidate) => candidate.id === shotId)
+  if (!shot || shot.pitch === pitch) return false
+  shot.pitch = pitch
+  syncLinkedAudio(project, shot)
+  return true
+}
+
+export function setShotTransition(
+  project: Project,
+  shotId: string,
+  transition: TransitionId | null,
+): boolean {
+  const index = project.shots.findIndex((shot) => shot.id === shotId)
+  if (index < 0) return false
+  if (transition !== null && !TRANSITION_IDS.includes(transition)) return false
+  if (index === 0) return false
+  const shot = project.shots[index]
+  const previous = project.shots[index - 1]
+  if (!shot || !previous) return false
+  if (shot.transition === transition) return false
+  const snap = snapshot(project)
+  const previousDuration = shotDuration(previous)
+  const previousEnd = shotEnd(previous)
+
+  if (transition !== null) {
+    // A gap disables the transition at this seam.
+    if (shot.start > previousEnd + EPSILON) return false
+    const overlap = transitionOverlap(previousDuration, shotDuration(shot))
+    const newStart = round6(previousEnd - overlap)
+    const newEnd = round6(newStart + shotDuration(shot))
+    if (candidateCollides(project, newStart, newEnd, [shot.id, previous.id])) return false
+    shot.transition = transition
+    shot.start = newStart
+    syncLinkedAudio(project, shot)
+    normalizeForward(project, index)
+    sortShots(project)
+    if (!shotsValid(project)) {
+      restore(project, snap)
+      return false
+    }
+    return true
+  }
+
+  // Remove transition: restore the later clip to the previous end and settle touching successors.
+  const overlap = round6(previousEnd - shot.start)
+  shot.transition = null
+  if (overlap <= EPSILON) {
+    syncLinkedAudio(project, shot)
+    return true
+  }
+  shot.start = previousEnd
+  syncLinkedAudio(project, shot)
+  for (let cursor = index + 1; cursor < project.shots.length; cursor += 1) {
+    const prev = project.shots[cursor - 1]
+    const current = project.shots[cursor]
+    if (!prev || !current) break
+    const prevEnd = shotEnd(prev)
+    if (current.transition !== null) {
+      current.start = round6(prevEnd - transitionOverlap(shotDuration(prev), shotDuration(current)))
+      syncLinkedAudio(project, current)
+    } else if (current.start < prevEnd - EPSILON) {
+      current.start = prevEnd
+      syncLinkedAudio(project, current)
+    }
+  }
+  sortShots(project)
+  if (!shotsValid(project)) {
+    restore(project, snap)
+    return false
+  }
+  return true
+}
+
+/** Layout placement for an audio clip id, matching layout(project).audio order. */
+export function placedAudio(project: Project, audioClipId: string) {
+  const index = project.audioClips.findIndex((clip) => clip.id === audioClipId)
+  if (index < 0) return null
+  return layout(project).audio[index] ?? null
+}
+
+/** Move audio. A linked source clip moves its linked video (and vice versa). */
+export function moveAudioClipTo(project: Project, audioClipId: string, start: number): boolean {
+  const clip = project.audioClips.find((candidate) => candidate.id === audioClipId)
+  if (!clip || !Number.isFinite(start)) return false
+  if (clip.linkedShotId) return moveShotTo(project, clip.linkedShotId, start)
+  const next = round6(Math.max(0, start))
+  if (Math.abs(clip.start - next) <= EPSILON) return false
+  clip.start = next
+  return true
+}
+
+export function unlinkAudio(project: Project, audioClipId: string): boolean {
+  const clip = project.audioClips.find((candidate) => candidate.id === audioClipId)
+  if (!clip || clip.linkedShotId === null) return false
+  clip.linkedShotId = null
+  return true
+}
+
+export function muteAudioClip(project: Project, audioClipId: string, muted: boolean): boolean {
+  const clip = project.audioClips.find((candidate) => candidate.id === audioClipId)
+  if (!clip || clip.muted === muted) return false
+  clip.muted = muted
+  return true
+}
+
+export function setAudioClipVolume(project: Project, audioClipId: string, volume: number): boolean {
+  const clip = project.audioClips.find((candidate) => candidate.id === audioClipId)
+  if (!clip || !Number.isFinite(volume)) return false
+  const next = round6(clamp(volume, 0, 1))
+  if (Math.abs(clip.volume - next) <= EPSILON) return false
+  clip.volume = next
+  return true
+}
+
+export interface AddShotOptions {
+  start?: number
+  duration?: number
+}
+
+/** Create and append/insert a video or still shot; videos with audio get a linked source clip. */
+export function addShotToProject(
+  project: Project,
+  asset: Asset,
+  options: AddShotOptions = {},
+): Shot | null {
+  if (asset.kind !== 'video' && asset.kind !== 'image') return null
+  const start = round6(options.start ?? layout(project).total)
+  if (start < 0 || !Number.isFinite(start)) return null
+  let shot: Shot
+  if (asset.kind === 'image') {
+    const duration = clamp(
+      round6(options.duration ?? DEFAULT_STILL_DURATION),
+      MIN_SHOT_SOURCE,
+      MAX_STILL_DURATION,
+    )
+    shot = {
+      id: newId('s'),
+      assetId: asset.id,
+      start,
+      srcIn: 0,
+      srcOut: duration,
+      speed: 1,
+      pitch: false,
+      look: { preset: 'Original', ...makeLook('Original') },
+      transition: null,
+    }
+  } else {
+    const duration = round6(asset.duration)
+    if (duration < MIN_SHOT_SOURCE) return null
+    shot = {
+      id: newId('s'),
+      assetId: asset.id,
+      start,
+      srcIn: 0,
+      srcOut: duration,
+      speed: 1,
+      pitch: true,
+      look: { preset: 'Original', ...makeLook('Original') },
+      transition: null,
+    }
+  }
+  const end = round6(start + shotDuration(shot))
+  if (end > MAX_TIMELINE_TIME + EPSILON) return null
+  if (candidateCollides(project, start, end, [])) return null
+  project.shots.push(shot)
+  sortShots(project)
+  if (asset.kind === 'video' && asset.hasAudio) {
+    project.audioClips.push({
+      id: newId('ac'),
+      assetId: asset.id,
+      role: 'source',
+      start: shot.start,
+      srcIn: shot.srcIn,
+      srcOut: shot.srcOut,
+      speed: shot.speed,
+      pitch: shot.pitch,
+      volume: 1,
+      muted: false,
+      linkedShotId: shot.id,
+    })
+  }
+  return shot
+}
+
+export interface AddAudioOptions {
+  start?: number
+  duration?: number
+  volume?: number
+}
+
+/** Add a standalone music/audio clip. Defaults to a music bed at 0. */
+export function addMusicClipToProject(
+  project: Project,
+  asset: Asset,
+  options: AddAudioOptions = {},
+): AudioClip | null {
+  if (asset.kind !== 'audio') return null
+  const start = round6(options.start ?? 0)
+  if (start < 0 || !Number.isFinite(start)) return null
+  const maxSource = round6(asset.duration)
+  if (maxSource < MIN_AUDIO_SOURCE) return null
+  const srcOut = clamp(round6(options.duration ?? maxSource), MIN_AUDIO_SOURCE, maxSource)
+  const clip: AudioClip = {
+    id: newId('ac'),
+    assetId: asset.id,
+    role: 'music',
+    start,
+    srcIn: 0,
+    srcOut,
+    speed: 1,
+    pitch: true,
+    volume: clamp(round6(options.volume ?? 0.6), 0, 1),
+    muted: false,
+    linkedShotId: null,
+  }
+  project.audioClips.push(clip)
+  return clip
 }
