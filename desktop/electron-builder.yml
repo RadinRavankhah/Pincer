@@ -19,8 +19,11 @@ win:
         - x64
   icon: build/icon.ico
 nsis:
-  oneClick: true
+  # Assisted installer: asks where to install (any writable folder); per-user by default.
+  oneClick: false
   perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
   createDesktopShortcut: always
   createStartMenuShortcut: true
   shortcutName: Pincer
