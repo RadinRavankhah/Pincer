@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   addMusicClipToProject,
   addShotToProject,
+  addSourceAudioClipToProject,
   moveAudioClipTo,
+  moveCaptionCue,
   moveShotTo,
+  moveTextTo,
   muteAudioClip,
   removeAudioClipFromProject,
   removeShotFromProject,
@@ -14,8 +17,11 @@ import {
   shotAtTime,
   sourceAudioForShot,
   splitShotAt,
+  trimAudioClip,
+  trimCaptionCue,
   trimShot,
   trimShotAt,
+  trimText,
   unlinkAudio,
 } from '../src/editing'
 import { layout } from '../src/layout'
@@ -337,5 +343,104 @@ describe('timeline lookup', () => {
     expect(shotAtTime(project, 2)?.shot.id).toBe('s_a')
     expect(shotAtTime(project, 5)).toBeNull()
     expect(shotAtTime(project, 7)?.shot.id).toBe('s_b')
+  })
+})
+
+describe('Wave C freeform timeline edits', () => {
+  function deck(): Project {
+    const project = createEmptyProject({ id: 'p_deck', now: '2026-01-01T00:00:00.000Z' })
+    project.assets = catalogue().assets
+    project.shots = [shot({ id: 's_a', assetId: 'a', start: 0, srcIn: 0, srcOut: 4 })]
+    project.audioClips = [
+      sourceClip({ id: 'au_a', assetId: 'a', start: 0, srcIn: 0, srcOut: 4, linkedShotId: 's_a' }),
+      audioClip({ id: 'au_m', assetId: 'm', start: 2, srcIn: 0, srcOut: 6 }),
+    ]
+    project.text = {
+      text: 'Title',
+      style: 'Clean',
+      size: 46,
+      color: '#F2ECDF',
+      x: 0.5,
+      y: 0.2,
+      start: 1,
+      end: 5,
+    }
+    project.captions = {
+      style: 'Clean',
+      cues: [
+        { start: 0, end: 2, text: 'One' },
+        { start: 3, end: 5, text: 'Two' },
+      ],
+    }
+    return project
+  }
+
+  it('trims unlinked audio and music edges while linked audio refuses independent trims', () => {
+    const project = deck()
+    expect(trimAudioClip(project, 'au_a', 'out', 1)).toBe(false)
+    expect(trimAudioClip(project, 'au_m', 'out', -2)).toBe(true)
+    expect(project.audioClips[1]).toMatchObject({ start: 2, srcIn: 0, srcOut: 4 })
+    expect(trimAudioClip(project, 'au_m', 'in', 1.5)).toBe(true)
+    expect(project.audioClips[1]).toMatchObject({ start: 3.5, srcIn: 1.5, srcOut: 4 })
+    expect(trimAudioClip(project, 'au_m', 'in', 100)).toBe(true)
+    expect(project.audioClips[1]).toMatchObject({ start: 5.7, srcIn: 3.7, srcOut: 4 })
+    expect(trimAudioClip(project, 'au_m', 'out', -100)).toBe(false)
+    expect(trimAudioClip(project, 'au_m', 'out', 100)).toBe(true)
+    expect(project.audioClips[1]?.srcOut).toBe(20)
+    expect(() => parseProject(project)).not.toThrow()
+  })
+
+  it('adds unlinked source-audio clips for video assets and rejects silent or music assets', () => {
+    const project = deck()
+    const video = project.assets.find((asset) => asset.id === 'a')
+    const music = project.assets.find((asset) => asset.id === 'm')
+    if (!video || !music) throw new Error('fixture assets missing')
+    const clip = addSourceAudioClipToProject(project, video, { start: 8, duration: 3 })
+    expect(clip).toMatchObject({
+      assetId: 'a',
+      role: 'source',
+      start: 8,
+      srcOut: 3,
+      linkedShotId: null,
+      volume: 1,
+    })
+    expect(addSourceAudioClipToProject(project, music, { start: 0 })).toBeNull()
+    expect(
+      addSourceAudioClipToProject(project, { ...video, hasAudio: false }, { start: 0 }),
+    ).toBeNull()
+    expect(() => parseProject(project)).not.toThrow()
+  })
+
+  it('moves and trims the text overlay without touching other elements', () => {
+    const project = deck()
+    expect(moveTextTo(project, 4)).toBe(true)
+    expect(project.text).toMatchObject({ start: 4, end: 8 })
+    expect(trimText(project, 'in', 5)).toBe(true)
+    expect(project.text).toMatchObject({ start: 5, end: 8 })
+    expect(trimText(project, 'out', 10)).toBe(true)
+    expect(project.text).toMatchObject({ start: 5, end: 10 })
+    expect(trimText(project, 'in', 100)).toBe(true)
+    expect(project.text?.start).toBe(9.9)
+    expect(trimText(project, 'in', -1)).toBe(true)
+    expect(project.text?.start).toBe(0)
+    expect(moveTextTo(project, -5)).toBe(false)
+    expect(project.text?.start).toBe(0)
+    expect(() => parseProject(project)).not.toThrow()
+  })
+
+  it('moves and trims caption cues between their neighbours', () => {
+    const project = deck()
+    expect(moveCaptionCue(project, 1, 5)).toBe(true)
+    expect(project.captions?.cues[1]).toMatchObject({ start: 5, end: 7 })
+    expect(moveCaptionCue(project, 1, 1)).toBe(true)
+    expect(project.captions?.cues[1]).toMatchObject({ start: 2, end: 4 })
+    expect(trimCaptionCue(project, 1, 'in', 3)).toBe(true)
+    expect(project.captions?.cues[1]).toMatchObject({ start: 3, end: 4 })
+    expect(trimCaptionCue(project, 1, 'out', 9)).toBe(true)
+    expect(project.captions?.cues[1]).toMatchObject({ start: 3, end: 9 })
+    expect(trimCaptionCue(project, 0, 'out', 5)).toBe(true)
+    expect(project.captions?.cues[0]).toMatchObject({ start: 0, end: 3 })
+    expect(trimCaptionCue(project, 0, 'out', 5)).toBe(false)
+    expect(() => parseProject(project)).not.toThrow()
   })
 })

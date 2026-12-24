@@ -520,6 +520,8 @@ export function moveAudioClipTo(project: Project, audioClipId: string, start: nu
   if (clip.linkedShotId) return moveShotTo(project, clip.linkedShotId, start)
   const next = round6(Math.max(0, start))
   if (Math.abs(clip.start - next) <= EPSILON) return false
+  const duration = shotDuration(clip)
+  if (next + duration > MAX_TIMELINE_TIME + EPSILON) return false
   clip.start = next
   return true
 }
@@ -650,4 +652,153 @@ export function addMusicClipToProject(
   }
   project.audioClips.push(clip)
   return clip
+}
+
+/** Trim an unlinked source or music clip edge. `delta` is in timeline seconds. */
+export function trimAudioClip(
+  project: Project,
+  audioClipId: string,
+  edge: 'in' | 'out',
+  delta: number,
+): boolean {
+  const index = project.audioClips.findIndex((candidate) => candidate.id === audioClipId)
+  const clip = index >= 0 ? project.audioClips[index] : undefined
+  if (!clip || clip.linkedShotId !== null || !Number.isFinite(delta)) return false
+  const asset = assetFor(project, clip.assetId)
+  if (!asset) return false
+  const speed = clip.speed
+  const oldStart = clip.start
+  const oldSrcIn = clip.srcIn
+  const oldSrcOut = clip.srcOut
+  const oldDuration = round6((oldSrcOut - oldSrcIn) / speed)
+  const oldEnd = round6(oldStart + oldDuration)
+  const minOutput = MIN_AUDIO_SOURCE / speed
+
+  if (edge === 'out') {
+    const maxSource = asset.duration > 0 ? asset.duration : oldSrcOut
+    const maxOutput = round6((maxSource - oldSrcIn) / speed)
+    if (maxOutput < minOutput - EPSILON) return false
+    const desired = clamp(oldDuration + delta, minOutput, maxOutput)
+    const nextOut = round6(oldSrcIn + desired * speed)
+    if (Math.abs(nextOut - oldSrcOut) <= EPSILON) return false
+    if (oldStart + desired > MAX_TIMELINE_TIME + EPSILON) return false
+    clip.srcOut = nextOut
+    return true
+  }
+
+  // 'in': move the start while keeping the right end fixed.
+  const minStart = Math.max(0, round6(oldStart - oldSrcIn / speed))
+  const maxStart = round6(oldEnd - minOutput)
+  if (maxStart < minStart - EPSILON) return false
+  const desiredStart = round6(clamp(oldStart + delta, minStart, maxStart))
+  if (Math.abs(desiredStart - oldStart) <= EPSILON) return false
+  const nextIn = round6(oldSrcIn + (desiredStart - oldStart) * speed)
+  if (nextIn < -EPSILON || oldSrcOut - nextIn < MIN_AUDIO_SOURCE - EPSILON) return false
+  clip.start = desiredStart
+  clip.srcIn = Math.max(0, nextIn)
+  return true
+}
+
+/** Add an unlinked source-audio clip without a video shot (video dropped on the audio lane). */
+export function addSourceAudioClipToProject(
+  project: Project,
+  asset: Asset,
+  options: AddAudioOptions = {},
+): AudioClip | null {
+  if (asset.kind !== 'video' || !asset.hasAudio) return null
+  const start = round6(options.start ?? 0)
+  if (start < 0 || !Number.isFinite(start)) return null
+  const maxSource = round6(asset.duration)
+  if (maxSource < MIN_AUDIO_SOURCE) return null
+  const srcOut = clamp(round6(options.duration ?? maxSource), MIN_AUDIO_SOURCE, maxSource)
+  if (start + srcOut > MAX_TIMELINE_TIME + EPSILON) return null
+  const clip: AudioClip = {
+    id: newId('ac'),
+    assetId: asset.id,
+    role: 'source',
+    start,
+    srcIn: 0,
+    srcOut,
+    speed: 1,
+    pitch: true,
+    volume: 1,
+    muted: false,
+    linkedShotId: null,
+  }
+  project.audioClips.push(clip)
+  return clip
+}
+
+/** Move a text overlay on the timeline, preserving its duration. */
+export function moveTextTo(project: Project, start: number): boolean {
+  const text = project.text
+  if (!text || !Number.isFinite(start)) return false
+  const duration = round6(text.end - text.start)
+  if (duration <= EPSILON) return false
+  const next = round6(clamp(start, 0, MAX_TIMELINE_TIME - duration))
+  if (Math.abs(next - text.start) <= EPSILON) return false
+  text.start = next
+  text.end = round6(next + duration)
+  return true
+}
+
+/** Trim a text overlay edge to an absolute timeline time. */
+export function trimText(project: Project, edge: 'in' | 'out', time: number): boolean {
+  const text = project.text
+  if (!text || !Number.isFinite(time)) return false
+  if (edge === 'in') {
+    const next = round6(clamp(time, 0, text.end - 0.1))
+    if (Math.abs(next - text.start) <= EPSILON) return false
+    text.start = next
+    return true
+  }
+  const next = round6(clamp(time, text.start + 0.1, MAX_TIMELINE_TIME))
+  if (Math.abs(next - text.end) <= EPSILON) return false
+  text.end = next
+  return true
+}
+
+/** Move one caption cue, preserving its duration and staying between its neighbours. */
+export function moveCaptionCue(project: Project, index: number, start: number): boolean {
+  const cues = project.captions?.cues
+  const cue = cues?.[index]
+  if (!cues || !cue || !Number.isFinite(start)) return false
+  const duration = round6(cue.end - cue.start)
+  if (duration <= EPSILON) return false
+  const previousEnd = index > 0 ? (cues[index - 1]?.end ?? 0) : 0
+  const nextStart =
+    index < cues.length - 1 ? (cues[index + 1]?.start ?? MAX_TIMELINE_TIME) : MAX_TIMELINE_TIME
+  const min = previousEnd
+  const max = Math.min(MAX_TIMELINE_TIME - duration, nextStart - duration)
+  if (max < min - EPSILON) return false
+  const next = round6(clamp(start, min, max))
+  if (Math.abs(next - cue.start) <= EPSILON) return false
+  cue.start = next
+  cue.end = round6(next + duration)
+  return true
+}
+
+/** Trim one caption cue edge to an absolute timeline time, respecting neighbouring cues. */
+export function trimCaptionCue(
+  project: Project,
+  index: number,
+  edge: 'in' | 'out',
+  time: number,
+): boolean {
+  const cues = project.captions?.cues
+  const cue = cues?.[index]
+  if (!cues || !cue || !Number.isFinite(time)) return false
+  if (edge === 'in') {
+    const previousEnd = index > 0 ? (cues[index - 1]?.end ?? 0) : 0
+    const next = round6(clamp(time, previousEnd, cue.end - 0.1))
+    if (Math.abs(next - cue.start) <= EPSILON) return false
+    cue.start = next
+    return true
+  }
+  const nextStart =
+    index < cues.length - 1 ? (cues[index + 1]?.start ?? MAX_TIMELINE_TIME) : MAX_TIMELINE_TIME
+  const next = round6(clamp(time, cue.start + 0.1, Math.min(MAX_TIMELINE_TIME, nextStart)))
+  if (Math.abs(next - cue.end) <= EPSILON) return false
+  cue.end = next
+  return true
 }
