@@ -513,7 +513,7 @@ Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, an
 - **Server integration (Vitest + real ffmpeg):** routes against a temp `projectsDir`; fixtures generated on the fly with `ffmpeg -f lavfi -i testsrc2=… -f lavfi -i sine=…` (no binary media committed); proxy/sprite/waveform/export jobs; 409 rev conflict; 401/403 security cases; cancel.
 - **E2E (Playwright, Chromium):** one smoke path — create project → import fixture → trim → look → add text → export 1080p → assert the file with ffprobe (duration within 0.15 s, video + audio streams present) → reopen project and confirm it persisted. Plus a fast-path export and a cancel case.
 - **Performance budgets:** editor interactive < 1.5 s after load; project load < 300 ms; playhead tick causes zero React commits; 100 clips + drag ≥ 50 fps; no autosave write more than twice a second.
-- **Gates:** `pnpm check` (Biome + `tsc -b`) and `pnpm test` must pass at every milestone; `pnpm e2e` at M9. Current suite: **284 Vitest tests / 35 files** (137 shared incl. editing invariants, 98 server stores/routes/ffmpeg/assets/exports, 49 web history/gesture/action/pointer/player/parser/inspector/export) plus **6 Playwright specs** in `scripts/e2e/` (`pnpm e2e`). `pnpm e2e` builds, generates ffmpeg fixtures, starts an isolated production server, launches installed Chrome/Edge (`E2E_BROWSER_PATH` override), and tears down.
+- **Gates:** `pnpm check` (Biome + `tsc -b`) and `pnpm test` must pass at every milestone; `pnpm e2e` at M9. Current suite: **287 Vitest tests / 36 files** (137 shared incl. editing invariants, 98 server stores/routes/ffmpeg/assets/exports, 49 web history/gesture/action/pointer/player/parser/inspector/export) plus **6 Playwright specs** in `scripts/e2e/` (`pnpm e2e`). `pnpm e2e` builds, generates ffmpeg fixtures, starts an isolated production server, launches installed Chrome/Edge (`E2E_BROWSER_PATH` override), and tears down.
 
 ---
 
@@ -544,7 +544,7 @@ Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, an
 5. **Server-rendered preview** for transitions (short pre-rendered boundary clips) if approximation bothers real use.
 6. **Image assets** on the timeline (photo montage) + Ken Burns.
 7. **Save/load look presets**; LUT import.
-8. **Desktop wrapper** — Electron first (same React + Node code, native dialogs, reference media in place, bundled Chromium codecs); Tauri only as a later size-optimization experiment.
+8. **Desktop wrapper** — ✅ done in v0.2: Electron shell wrapping the existing Fastify + React code with bundled FFmpeg/FFprobe, NSIS per-user installer, pinned FFmpeg fetch, GitHub Actions release workflow (`docs/DESKTOP.md`). Tauri remains a possible later size-optimization experiment.
 9. **LAN review link** — "scan to watch the cut on your phone".
 10. **Auto-update + crash logs.**
 
@@ -562,3 +562,17 @@ Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, an
 - [ ] **#8 Anything missing from the v1 scope, or anything in it you want cut?**
 
 When these are settled, say **"begin"** and I'll start at M0.
+
+
+---
+
+## 13. Desktop delivery — Electron (v0.2)
+
+- **Shape:** new `desktop/` workspace (`@pincer/desktop`). Electron main bundles to `dist/main.cjs`; `desktop/src/server-entry.ts` bundles Fastify/shared to `dist/server.cjs` and runs in-process. Packaged resources (`resources/`): `web/`, `bin/ffmpeg.exe`, `bin/ffprobe.exe`, `assets/fonts/onest-semibold.ttf` + OFL, `licenses/` (FFmpeg GPL text + source info). App asar holds only main/server bundles + package.json.
+- **Runtime:** single-instance lock; ephemeral loopback port + random 32-byte token; `FFMPEG_PATH`/`FFPROBE_PATH`/`PINCER_FONT_FILE` set before loading server; BrowserWindow 1440×900 (min 960×640), `contextIsolation`, `nodeIntegration: false`, `sandbox: true`, no packaged DevTools; navigation/window-open restricted to loopback with external http(s) links sent to the default browser; pre-quit closes Fastify (`exports.shutdown()` + `queue.shutdown()`), cancels exports, exits.
+- **Data:** the desktop app shares `~/Pincer` projects and `%APPDATA%\Pincer\config.json` with source runs (no migration).
+- **Build (`pnpm desktop:build`):** requires Windows x64. Runs web build → esbuild CJS bundles → fetch/copy pinned FFmpeg 9.1 essentials (`b9bbbb3a…`, gyan.dev, cached in `desktop/vendor/`, env override `PINCER_FFMPEG_WIN_EXE`/`PINCER_FFPROBE_WIN_EXE`) → stage resources → electron-builder NSIS per-user one-click installer → `desktop/release/Pincer-Setup-<version>.exe` + `SHA256SUMS.txt`. `--dir` builds unpacked app for smoke.
+- **CI:** `.github/workflows/desktop-release.yml` (windows-latest, Node 22, pnpm 12): manual dispatch uploads workflow artifact; `v*` tags verify tag == package version, build, and upload installer + checksums to the GitHub Release.
+- **Versioning:** v0.2.0 bumps root/shared/server/web/desktop packages and `APP_VERSION`; v0.1.0 remains the initial source milestone release.
+- **Verification:** unit tests cover packaged vs staging path resolution + free-port allocation; `pnpm desktop:build` / installed-app smoke checklist in `docs/DESKTOP.md`. Source/CLI gates unchanged (`pnpm check`, `pnpm test`, `pnpm build`, `pnpm e2e`, `pnpm smoke:ffmpeg`).
+- **Deferred:** code signing, auto-update, macOS/Linux targets, portable executable.
