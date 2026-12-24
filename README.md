@@ -5,18 +5,40 @@
 A local, beginner-friendly video cutter built on ffmpeg — no accounts, no cloud, no timeline anxiety.
 **Design locked: Paper Studio** — warm paper chrome, ink type, one cobalt accent, and the footage sitting in a dark neutral monitor.
 
-## Download for Windows
+## Download & run (Windows)
 
-[**Get the latest Pincer for Windows**](https://github.com/RadinRavankhah/Pincer/releases/latest) — install `Pincer-Setup-<version>.exe` from the release assets.
+[**Get the latest Pincer for Windows**](https://github.com/RadinRavankhah/Pincer/releases/latest) — open the release and download **`Pincer-Setup-<version>.exe`** from its Assets list (alongside `SHA256SUMS.txt`). This repo is private, so GitHub sign-in with access is required to download release assets.
 
-- **v0.2.0+** ships as a native desktop window (Electron) with no browser tab and no manually started server.
-- Per-user one-click install (no admin); Start Menu + Desktop shortcuts.
-- The installer **bundles FFmpeg/FFprobe** and the Onest font, so the installed app works without tools on `PATH`.
-- Same `~/Pincer` project folders and `%APPDATA%\Pincer` settings as source runs.
-- Builds are currently unsigned → SmartScreen may show “Unknown publisher”; choose **More info → Run anyway**.
-- Private repo: downloads require GitHub access. See [docs/DESKTOP.md](docs/DESKTOP.md) for the desktop architecture and build details.
+### Install the app
 
-**M0–M9 are done — v1 is built and verified.** It includes the shared core, local server and media pipeline, paper-themed editor, real timeline editing with history, pooled preview player, wired inspector (ratio/look/sound/text/captions + draggable text + SRT/VTT), and local ffmpeg export with live SSE progress, cancel, done/reveal and Under the hood. M9 added a Playwright end-to-end suite, accessibility/error hardening and performance budgets.
+1. Download `Pincer-Setup-0.2.0.exe` (or the newest version) from the release page.
+2. Double-click the `.exe`. It is a **per-user one-click NSIS install** — no admin/UAC prompt — and adds **Pincer** to the Start Menu and Desktop.
+3. If SmartScreen appears (the build is unsigned), choose **More info → Run anyway**.
+4. Launch **Pincer** from the Start Menu/Desktop. A native window opens by itself — no browser tab, no terminal, no manually started server.
+5. Click **New project**, name it, then import clips/text/captions, edit on the timeline, and use **Export**. Projects live in your home folder under `Pincer\`; settings live in `%APPDATA%\Pincer`.
+6. Optional checksum check in PowerShell: `Get-FileHash .\Pincer-Setup-0.2.0.exe -Algorithm SHA256` and compare with `SHA256SUMS.txt`.
+7. Uninstall via **Settings → Apps → Installed apps → Pincer**; your projects and settings stay on disk.
+
+The installer **bundles FFmpeg/FFprobe**, the Onest font and all web assets, so the installed app works without tools on `PATH` and without Node.js/pnpm.
+
+### Run it without installing / build it yourself
+
+From a checkout on Windows x64:
+
+```bash
+git pull
+pnpm install
+pnpm desktop:build
+```
+
+Then either:
+
+- Double-click `desktop\release\Pincer-Setup-0.2.0.exe` to install the app, **or**
+- Run `desktop\release\win-unpacked\Pincer.exe` directly — the unpacked app folder created by every `pnpm desktop:build` is immediately runnable without installing. `pnpm desktop:build:dir` builds only that unpacked folder, and `pnpm desktop:smoke` drives it through a packaged-app smoke test.
+
+The first desktop build downloads Electron and pinned FFmpeg 9.1 essentials (cached under `desktop\vendor\`); later builds reuse them. Source commands (`pnpm dev`, `pnpm start`, etc.) still work unchanged and still use system FFmpeg from `PATH`. See [docs/DESKTOP.md](docs/DESKTOP.md) for architecture, build details and verification.
+
+**M0–M9 are done — v1 is built and verified.** It includes the shared core, local server and media pipeline, paper-themed editor, real timeline editing with history, pooled preview player, wired inspector (ratio/look/sound/text/captions + draggable text + SRT/VTT), and local ffmpeg export with live SSE progress, cancel, done/reveal and Under the hood. M9 added a Playwright end-to-end suite, accessibility/error hardening and performance budgets. **v0.2.0** adds the Electron Windows desktop app and installer.
 
 ## Quickstart
 
