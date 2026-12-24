@@ -86,14 +86,13 @@ test('100-clip timeline drags at 50+ fps, ticks cause zero React renders, budget
     }
   })
 
-  // 100 clips at Fit are ~7 px wide (trim handles cover them); zoom in so the clip body is draggable.
-  await page.locator('#tlZoom').evaluate((element) => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
-    setter?.call(element, '2')
-    element.dispatchEvent(new Event('input', { bubbles: true }))
-    element.dispatchEvent(new Event('change', { bubbles: true }))
-  })
-  await expect(page.locator('#tlZoom')).toHaveValue('2')
+  // Default zoom on a long cut keeps a readable 24 px/s and scrolls; it never shrinks to fit.
+  await expect(page.locator('.timeline')).toHaveAttribute('data-pps', '24.000')
+  const scrollMetrics = await page.locator('.tl-scroll').evaluate((element) => ({
+    scrollWidth: element.scrollWidth,
+    clientWidth: element.clientWidth,
+  }))
+  expect(scrollMetrics.scrollWidth).toBeGreaterThan(scrollMetrics.clientWidth + 1000)
   const clipBox = await page.locator('.clip').first().boundingBox()
   const laneBox = await page.locator('.tl-lane.video').first().boundingBox()
   if (!clipBox || !laneBox) throw new Error('Timeline is not laid out')

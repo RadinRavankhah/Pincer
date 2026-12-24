@@ -16,12 +16,12 @@ import {
   waitForShotCount,
 } from './helpers.mjs'
 
-async function seekRuler(page, seconds, total) {
+async function seekRuler(page, seconds) {
+  const pps = Number(await page.locator('.timeline').getAttribute('data-pps'))
   const lane = page.locator('.tl-lane.ruler-lane')
   const box = await lane.boundingBox()
   if (!box) throw new Error('Ruler is not laid out')
-  const usable = Math.max(1, box.width - 8)
-  const x = Math.min(box.width - 4, Math.max(4, (seconds / total) * usable))
+  const x = Math.min(box.width - 2, Math.max(2, seconds * pps))
   await page.mouse.click(box.x + x, box.y + box.height / 2)
 }
 
@@ -92,7 +92,7 @@ test('timeline v2: stills, gaps, linked audio, audio-only and text-only exports'
   )
 
   // The still previews from its image, not a video slot.
-  await seekRuler(page, 6.5, 9)
+  await seekRuler(page, 6.5)
   await expect(page.locator('.frame')).toHaveAttribute('data-active-shot', /.+/)
   await expect
     .poll(async () =>
@@ -126,7 +126,7 @@ test('timeline v2: stills, gaps, linked audio, audio-only and text-only exports'
   await expect(page.locator('.music.source.muted')).toHaveCount(1)
 
   // The gap between 0 and the still at 5 s previews black.
-  await seekRuler(page, 4.2, 9)
+  await seekRuler(page, 4.2)
   await expect(page.locator('.frame')).toHaveAttribute('data-active-shot', '')
   await expect(page.locator('.synthetic-note')).toContainText('Gap')
 

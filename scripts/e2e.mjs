@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -74,6 +74,11 @@ function generateFixtures() {
     )
   video('sample-a.mp4', 'testsrc2', 440, 3)
   video('sample-b.mp4', 'testsrc', 660, 2)
+  writeFileSync(
+    join(fixturesDir, 'captions.srt'),
+    '1\n00:00:00,000 --> 00:00:02,000\nFirst caption line\n\n2\n00:00:03,000 --> 00:00:05,000\nSecond caption line\n',
+    'utf8',
+  )
   run(
     [
       '-y',
