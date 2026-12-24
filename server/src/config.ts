@@ -1,18 +1,22 @@
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { APP_VERSION } from '@pincer/shared'
 
 export { APP_VERSION }
 
+// Works both as native ESM (__dirname is absent) and as esbuild's CJS bundle (import.meta.url is empty).
+const moduleDir =
+  typeof __dirname === 'string' ? __dirname : dirname(fileURLToPath(import.meta.url))
+
 export const DEV_HOST = '127.0.0.1'
 export const DEV_PORT = 5178
-export const DEV_TOKEN_FILE = fileURLToPath(new URL('../../.pincer-dev-token', import.meta.url))
-export const WEB_DIST_DIR = fileURLToPath(new URL('../../web/dist', import.meta.url))
+export const DEV_TOKEN_FILE = join(moduleDir, '..', '..', '.pincer-dev-token')
+export const WEB_DIST_DIR = join(moduleDir, '..', '..', 'web', 'dist')
 /** Bundled Onest SemiBold TTF copied into a job dir as font.ttf for drawtext. */
 export const FONT_FILE =
   process.env.PINCER_FONT_FILE?.trim() ||
-  fileURLToPath(new URL('../assets/fonts/onest-semibold.ttf', import.meta.url))
+  join(moduleDir, '..', 'assets', 'fonts', 'onest-semibold.ttf')
 
 /** App-level config folder, per OS convention (DESIGN/BUILD_PLAN §5.1). */
 export function appDataDir(

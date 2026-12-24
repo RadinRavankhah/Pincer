@@ -1,0 +1,29 @@
+appId: com.radinravankhah.pincer
+productName: Pincer
+copyright: Copyright © 2026 Radin Ravankhah
+artifactName: Pincer-Setup-${version}.${ext}
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - package.json
+asar: true
+extraResources:
+  - from: staging
+    to: .
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Pincer
+  uninstallDisplayName: Pincer
+  deleteAppDataOnUninstall: false
+  runAfterFinish: true

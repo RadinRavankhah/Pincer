@@ -2,5 +2,8 @@ packages:
   - shared
   - server
   - web
+  - desktop
 allowBuilds:
   esbuild: true
+  electron: true
+  electron-winstaller: true

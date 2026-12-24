@@ -32,7 +32,7 @@ describe('GET /api/health', () => {
     expect(response.statusCode).toBe(200)
     expect(response.json()).toEqual({
       ok: true,
-      version: '0.1.0',
+      version: '0.2.0',
       ffmpeg: { available: true, version: '9.0.2' },
       ffprobe: { available: true, version: '9.0.2' },
     })

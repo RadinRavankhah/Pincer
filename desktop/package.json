@@ -1,0 +1,14 @@
+{
+  "name": "@pincer/desktop",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Pincer desktop shell — Electron window around the local Pincer server.",
+  "author": "Radin Ravankhah",
+  "main": "dist/main.cjs",
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  }
+}

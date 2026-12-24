@@ -1,8 +1,9 @@
 {
   "name": "pincer",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
+  "packageManager": "pnpm@12.15.0",
   "description": "Pincer — a local, beginner-friendly ffmpeg video cutter (Paper Studio theme).",
   "engines": {
     "node": ">=22"
@@ -11,12 +12,16 @@
     "dev": "node scripts/dev.mjs",
     "build": "pnpm typecheck && vite build --config web/vite.config.ts",
     "start": "tsx server/src/index.ts --prod",
-    "typecheck": "tsc -p shared/tsconfig.json --noEmit && tsc -p server/tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
-    "check": "biome check shared server web scripts && pnpm typecheck",
+    "typecheck": "tsc -p shared/tsconfig.json --noEmit && tsc -p server/tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit && tsc -p desktop/tsconfig.json --noEmit",
+    "check": "biome check shared server web scripts desktop/src desktop/test && pnpm typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "node scripts/e2e.mjs",
-    "smoke:ffmpeg": "tsx scripts/smoke-ffmpeg.ts"
+    "smoke:ffmpeg": "tsx scripts/smoke-ffmpeg.ts",
+    "desktop:build": "node scripts/desktop-build.mjs",
+    "desktop:build:dir": "node scripts/desktop-build.mjs --dir",
+    "desktop:ffmpeg": "node scripts/fetch-ffmpeg-win.mjs",
+    "desktop:smoke": "node scripts/desktop-smoke.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
