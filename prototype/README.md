@@ -1,4 +1,4 @@
-# Roughcut — Paper Studio (design prototype)
+# Pincer — Paper Studio (design prototype)
 
 A clickable design prototype for a **local, beginner-friendly video cutter built on ffmpeg**.
 No accounts, no cloud, no timeline anxiety. A project is just a folder; the footage is the only colour on screen; one cobalt accent marks the thing you're doing.

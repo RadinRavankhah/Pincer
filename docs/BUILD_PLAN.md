@@ -1,4 +1,4 @@
-# Roughcut — Build Plan & Scaffold Spec
+# Pincer — Build Plan & Scaffold Spec
 
 > **Status:** ✅ **M0–M9 done** — v1 build complete (scaffold, shared core, server foundation, assets/media services, web shell & lifecycle, timeline editing + history, preview player, wired inspector + captions import, export + under the hood, Playwright e2e + accessibility/error/performance hardening). Remaining items are the v1.1 backlog and noted follow-ups.
 > **Last updated:** 2026-12-24
@@ -39,7 +39,7 @@
 |---|---|---|---|
 | 1 | **Captions in v1** | **Import `.srt` / `.vtt` + editable lines + styles.** No speech-to-text yet. | Whisper adds a model download (~75–150 MB), a native sidecar binary, and a second failure mode. v1.1 adds *Generate captions* behind the same button. |
 | 2 | **Fast export (trim-only)** | **Allowed, with an honest hint: cuts snap to the nearest keyframe.** | `-c copy` is near-instant but not frame-accurate. Full export is always frame-accurate. |
-| 3 | **Projects folder** | **`~/Roughcut/<slug>-<shortid>/`** (override in settings later). | Matches the prototype's status bar (`~/Roughcut/untitled-cut`). |
+| 3 | **Projects folder** | **`~/Pincer/<slug>-<shortid>/`** (override in settings later). | Matches the prototype's status bar (`~/Pincer/untitled-cut`). |
 | 4 | **Import behaviour** | **Copy file into `project/media/`** (streamed to disk, never buffered in RAM). | Browsers can't hand a local path to a web backend. "Reference in place" arrives with the desktop wrapper. |
 | 5 | **Backend framework** | **Fastify** (`@fastify/multipart`, range streaming via `@fastify/static`). | Mature streaming/upload story; Hono is an acceptable swap if you prefer. |
 | 6 | **Package manager** | **pnpm workspaces** (`web`, `server`, `shared`). | Fast, strict, single lockfile. npm works too. |
@@ -54,7 +54,7 @@ If you don't object to any of these, just say "begin" — they're all one-line c
 
 ### Definition of done (the user story we ship)
 
-> A first-time user opens Roughcut locally, imports two clips and a song, trims and splits them on a timeline that feels like the prototype, adds a look, a line of text and captions, switches to 9:16, exports an MP4 without touching a single ffmpeg flag, can see where the file went — and can press *Under the hood* to read the exact command that ran.
+> A first-time user opens Pincer locally, imports two clips and a song, trims and splits them on a timeline that feels like the prototype, adds a look, a line of text and captions, switches to 9:16, exports an MP4 without touching a single ffmpeg flag, can see where the file went — and can press *Under the hood* to read the exact command that ran.
 
 ### In v1
 
@@ -84,7 +84,7 @@ Speech-to-text · hardware encoders (NVENC/QSV/VideoToolbox) · server-rendered 
 | Web state | Zustand (3 small stores) + refs for 60 fps playback | No Redux, no Immer needed |
 | Web styling | `tokens.css` + `base.css` + CSS Modules per component | Prototype `styles.css` is the visual source |
 | Web fonts | Onest + Geist Mono, **self-hosted** via Fontsource (fallback: commit woff2) | Works offline — no Google Fonts request |
-| Shared | `@roughcut/shared` — Zod schemas, `layout()`, look tables, **ffmpeg command builder**, time helpers | Single source of truth for web + server + tests |
+| Shared | `@pincer/shared` — Zod schemas, `layout()`, look tables, **ffmpeg command builder**, time helpers | Single source of truth for web + server + tests |
 | Server | Node ≥ 22, Fastify 5, `@fastify/multipart`, `@fastify/static` | `tsx watch` in dev, `tsc` build for prod |
 | ffmpeg | `ffmpeg-static` + `ffprobe-static`, pinned; override with `FFMPEG_PATH` / `FFPROBE_PATH` | Spawned as a child process with arg arrays — never a shell |
 | Quality | Biome (lint + format), Vitest (unit + server integration), Playwright (smoke) | `pnpm check` = biome + `tsc -b` |
@@ -100,7 +100,7 @@ Speech-to-text · hardware encoders (NVENC/QSV/VideoToolbox) · server-rendered 
 ## 4. Repository layout after M0
 
 ```
-Roughcut/
+Pincer/
 ├─ docs/
 │  ├─ BUILD_PLAN.md          ← this file
 │  └─ prototype.png
@@ -221,7 +221,7 @@ Roughcut/
 - Text `x,y ∈ [0.08, 0.92]`, `0 ≤ start < end ≤ timeline total`.
 - Caption cues sorted, non-overlapping, inside timeline total.
 - `.cache/` files are always rebuildable; deleting the folder must never lose user data.
-- App-level settings (last opened project, projects dir, preview quality) live in the OS app-data dir: `%APPDATA%/Roughcut/config.json` (Win), `~/Library/Application Support/Roughcut/` (mac), `~/.config/roughcut/` (Linux).
+- App-level settings (last opened project, projects dir, preview quality) live in the OS app-data dir: `%APPDATA%/Pincer/config.json` (Win), `~/Library/Application Support/Pincer/` (mac), `~/.config/pincer/` (Linux).
 
 ### 5.2 Timing rules — one `layout()` for the whole app
 
@@ -290,7 +290,7 @@ Size/time estimates: static factors from the prototype, calibrated against the l
 
 ### 6.1 API surface
 
-All routes are prefixed `/api` and require `X-Roughcut-Token` (see 6.3). Bodies JSON unless noted.
+All routes are prefixed `/api` and require `X-Pincer-Token` (see 6.3). Bodies JSON unless noted.
 Errors are always JSON: `{ error: "<code>", message?: string }`, plus `issues` on validation errors and `project` on `409 rev_conflict`. Codes in use: `unauthorized`, `origin_not_allowed`, `host_not_allowed`, `not_found`, `project_not_found`, `invalid_body`, `invalid_name`, `invalid_id`, `invalid_project`, `id_mismatch`, `rev_conflict`, `path_not_allowed`, `asset_not_found`, `asset_in_use`, `no_file`, `empty_file`, `unreadable_media`, `file_too_large`, `proxy_unavailable`, `sprite_unavailable`, `waveform_unavailable`, `range_not_satisfiable`, `file_missing`, `waveform_unreadable`.
 
 | Method | Route | Purpose | Notes |
@@ -335,9 +335,9 @@ Errors are always JSON: `{ error: "<code>", message?: string }`, plus `issues` o
 ### 6.3 Security (`security.ts`)
 
 - Bind **127.0.0.1 only**.
-- **Per-launch token** (crypto random, kept in memory). In prod the browser is opened at `http://127.0.0.1:<port>/?token=…`; the SPA keeps it in memory and sends `X-Roughcut-Token`. In dev the token is written to `.roughcut-dev-token` and Vite injects it. Every `/api` route rejects missing/wrong tokens with `401`.
+- **Per-launch token** (crypto random, kept in memory). In prod the browser is opened at `http://127.0.0.1:<port>/?token=…`; the SPA keeps it in memory and sends `X-Pincer-Token`. In dev the token is written to `.pincer-dev-token` and Vite injects it. Every `/api` route rejects missing/wrong tokens with `401`.
 - Check `Host` and, when present, `Origin` against the local origin (blocks DNS-rebinding and cross-site calls).
-- **Query token exceptions (M4):** `<img>`/`<video>` tags and `EventSource` cannot send headers, so `?token=` is also accepted on exactly two URL shapes: the export events stream and `GET`/`HEAD` of `/api/projects/:id/assets/:assetId/(file|proxy|sprite|waveform)`. Every write and every other route trusts only `x-roughcut-token`.
+- **Query token exceptions (M4):** `<img>`/`<video>` tags and `EventSource` cannot send headers, so `?token=` is also accepted on exactly two URL shapes: the export events stream and `GET`/`HEAD` of `/api/projects/:id/assets/:assetId/(file|proxy|sprite|waveform)`. Every write and every other route trusts only `x-pincer-token`.
 - **Path confinement:** every file path from a request is resolved and must stay inside the project's own folder (or `projectsDir` for `/system/reveal`). No raw path joins from user strings.
 - Uploads: streamed to a temp file, size-capped (config, default 20 GB), never loaded into memory. `spawn` always uses arg arrays — never `shell: true`.
 - Media files are served with correct `Content-Type` and `Accept-Ranges`; no directory listing.
@@ -451,7 +451,7 @@ Errors are always JSON: `{ error: "<code>", message?: string }`, plus `issues` o
 
 ### 7.10 M8 as built (export & under the hood)
 
-- **Bundled font:** `server/assets/fonts/onest-semibold.ttf` (static weight-600 instance derived with FontTools from the official OFL Fontsource Onest Latin variable source — true TTF glyf, 223 glyphs) + `OFL.txt`. `config.FONT_FILE` resolves it (override `ROUGHCUT_FONT_FILE`). The export service copies it into the job dir as `font.ttf` when `project.text` is set; `pnpm smoke:ffmpeg` now uses it, so **all 5 smoke exports pass** (`full-mp4`, `clean-fast`, `muted-silence`, `full-gif`, `full-mp3`).
+- **Bundled font:** `server/assets/fonts/onest-semibold.ttf` (static weight-600 instance derived with FontTools from the official OFL Fontsource Onest Latin variable source — true TTF glyf, 223 glyphs) + `OFL.txt`. `config.FONT_FILE` resolves it (override `PINCER_FONT_FILE`). The export service copies it into the job dir as `font.ttf` when `project.text` is set; `pnpm smoke:ffmpeg` now uses it, so **all 5 smoke exports pass** (`full-mp4`, `clean-fast`, `muted-silence`, `full-gif`, `full-mp3`).
 - **Server (`services/exportService.ts`, `services/exportProgress.ts`, `routes/exports.ts`, `services/ffmpeg.ts`):**
   - **Single global slot:** `POST /api/projects/:id/exports { presetId }` (201 `{ jobId }`) checks a starting/active guard → **409 `export_running`** ("An export is already running"). Requires the saved project with ≥1 shot (`400 empty_project`), resolves preset by overriding `project.export.presetId` for the build, validates every referenced asset exists inside the project folder (`400 missing_media`), checks font presence when text is set.
   - **Build + staging:** `buildExportCommand` output is staged in `.cache/exports/<jobId>/` (stale dirs cleared when slot idle): `extraFiles` written, `concat.txt` file paths rewritten to absolute project media paths for the fast path, asset-relative args rewritten to absolute inputs, `font.ttf` copied for text, staged output then **atomically renamed** into `exports/<slug>[-N].<ext>` (unique naming never overwrites). Job dir and any partial are removed on completion/failure/cancel.
@@ -469,13 +469,13 @@ Errors are always JSON: `{ error: "<code>", message?: string }`, plus `issues` o
 
 ### 7.11 M9 as built (hardening + Playwright e2e)
 
-- **E2E harness (`scripts/e2e.mjs`, `scripts/playwright.config.mjs`, `scripts/e2e/`):** `pnpm e2e` builds the prod web app, generates 3 fixture files with real ffmpeg (`sample-a.mp4` 3 s, `sample-b.mp4` 2 s, `music.m4a` 4 s), starts `server/src/index.ts --prod --no-open` on isolated `ROUGHCUT_PROJECTS_DIR` / APPDATA / XDG config and port 5191, launches the installed Chrome/Edge via Playwright (`@playwright/test` devDependency, no browser download, `E2E_BROWSER_PATH` override), then kills the process tree and removes temp dirs. `E2E_GREP` filters specs through config (no shell-quoted regex). Specs (JS, linted by Biome; serial, 1 worker, 1440×900):
+- **E2E harness (`scripts/e2e.mjs`, `scripts/playwright.config.mjs`, `scripts/e2e/`):** `pnpm e2e` builds the prod web app, generates 3 fixture files with real ffmpeg (`sample-a.mp4` 3 s, `sample-b.mp4` 2 s, `music.m4a` 4 s), starts `server/src/index.ts --prod --no-open` on isolated `PINCER_PROJECTS_DIR` / APPDATA / XDG config and port 5191, launches the installed Chrome/Edge via Playwright (`@playwright/test` devDependency, no browser download, `E2E_BROWSER_PATH` override), then kills the process tree and removes temp dirs. `E2E_GREP` filters specs through config (no shell-quoted regex). Specs (JS, linted by Biome; serial, 1 worker, 1440×900):
   1. `01-empty-errors`: empty picker copy, disabled Export/Under-the-hood + empty Viewer on an empty project, missing-media start error toast (`400`), then a corrupt source failing inside ffmpeg → error view with message, non-empty stderr tail, Back to options / Try again, back to config; only the expected HTTP 400 console entry tolerated.
   2. `02-happy`: create project in UI → import 2 videos + music → add shots/music → Look Warm film → drag right trim → Add text + Tape → Export 1080p → done path + ffprobe assert (h264 1920×1080 + aac, duration within 0.15 s of doc total) → Done/picker/reopen persists clips, music, text, look dot, doc.
   3. `03-fast`: trim-only project shows fast row / `Source size · stream copy` / Fast export, done meta `Source resolution`; ffprobe confirms 640×360 source kept (not 1920×1080) and duration/copy matches.
   4. `04-cancel`: 5 shots + look → 15 s 1080p export → Cancel export while progress is visible → config + toast, no files in `exports/`.
   5. `05-a11y`: selected format radio receives focus; Arrow keys move selection/focus through 1080p→720p→mp3→720p; Esc closes and returns focus to `#export-trigger`; Under-the-hood opens, focuses inside, Esc closes and returns focus to `.hood-btn`; in-page audit finds no unnamed interactive controls, duplicate IDs, unlabeled inputs or missing `img alt`; one `<main>`, Export aside labeled.
-  6. `06-perf`: API-seeds a 100-shot project (real media file copied, docs via PUT); project open → editor ready budget <1500 ms, 5× project GET median <300 ms; drag first clip across ≥42 pointer steps while sampling rAF (**138.9 fps** measured, ≥50 asserted), clip order changes, 1 autosave PUT within ~1 s; playback wait then 600 ms shows zero editor/timeline/viewer React renders (test-only `window.__roughcutPerf` counters via `lib/perf.ts`); no console errors.
+  6. `06-perf`: API-seeds a 100-shot project (real media file copied, docs via PUT); project open → editor ready budget <1500 ms, 5× project GET median <300 ms; drag first clip across ≥42 pointer steps while sampling rAF (**138.9 fps** measured, ≥50 asserted), clip order changes, 1 autosave PUT within ~1 s; playback wait then 600 ms shows zero editor/timeline/viewer React renders (test-only `window.__pincerPerf` counters via `lib/perf.ts`); no console errors.
 - **Bugs the e2e pass caught and fixed:**
   - **Viewer player never started for a brand-new project:** the controller effect ran once while there were 0 shots (no `<video>` refs) and never re-ran after adding the first clip. Effect now keys on shot presence, so preview and playback start immediately.
   - **Popover focus return:** passive cleanup ran after focus fell to `<body>`; Popover now keeps `onClose` in a ref, depends only on `anchor`, and always returns focus to a connected anchor.
@@ -493,7 +493,7 @@ Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, an
 | # | Milestone | Size | Deliverables | Done when |
 |---|---|---|---|---|
 | **M0** ✅ | Repo scaffold & tooling | S | Move prototype (Paper Studio `index.html` + variant entries, `styles.css`, `themes/`, `scenes.js`, `app.js`) → `prototype/`; pnpm workspace (`web`, `server`, `shared`); tsconfig base; Biome; Vitest; scripts (`dev`, `build`, `start`, `check`, `test`, `smoke:ffmpeg`, `e2e`); placeholder web shell using `tokens.css` (Paper Studio tokens); `.gitignore`; `.npmrc` (fetch timeouts) | **✅ done** — `pnpm dev` boots Vite + Fastify with a token-checked `/api/health`; `pnpm check` green |
-| **M1** ✅ | Shared core | M | Zod schemas, `layout()`, look/transition/preset tables, `buildExportCommand()`, fast path, time helpers; tests incl. snapshots + edge cases | **✅ done** — 5 snapshots + explicit cases pass (128 Vitest tests total); `pnpm smoke:ffmpeg` passes on system ffmpeg 9.0.2; server + web both import `@roughcut/shared` |
+| **M1** ✅ | Shared core | M | Zod schemas, `layout()`, look/transition/preset tables, `buildExportCommand()`, fast path, time helpers; tests incl. snapshots + edge cases | **✅ done** — 5 snapshots + explicit cases pass (128 Vitest tests total); `pnpm smoke:ffmpeg` passes on system ffmpeg 9.0.2; server + web both import `@pincer/shared` |
 | **M2** ✅ | Server foundation | M | config/paths, security (token, origin, confinement), project store (atomic, rev, 409), projects CRUD, health/system, settings file, static serving | **✅ done** — route tests with temp dirs cover create/list/get/put(rev conflict)/delete, system settings, confined reveal; global `/api` guard + SSE-query token rule; 57 server tests green |
 | **M3** ✅ | Assets & media services | M | multipart streaming import, ffprobe, asset CRUD, proxy/sprite/waveform builders, serial job queue, range serving, cancel; ffmpeg-generated test fixtures | **✅ done** — import of a generated 1080p clip reaches `ready` for proxy + sprite (audio reaches `ready` for waveform); Range/416 verified; mid-build delete cancels jobs and leaves no partial files; real-HTTP prod smoke green. Open: bundle ffmpeg/ffprobe + Onest font (see §0) |
 | **M4** ✅ | Web shell & project lifecycle | M | App shell from tokens (TopBar/Library/Viewer/Timeline/Inspector/StatusBar), project picker + first-run, create/open/rename, library with real sprites + waveform, timeline renders from `layout()`, autosave + save pill, selection + inspector skeleton | **✅ done** — reload restores the last project; a name edit autosaves ~0.56 s after the last keystroke (500 ms debounce); a stale-rev save shows “This project changed on disk — reloaded” and adopts the server doc; picker create/open/delete, import (real sprites + waveform), add-to-cut (shot/music), asset remove incl. `asset_in_use`, shot remove, Draft/Full setting persistence all verified in the browser on the prod build. Extras beyond the shell: library “+” adds a shot / music bed, inspector remove-shot & remove-clip, timeline hover-scrub filmstrip, zoom/fit |
@@ -554,7 +554,7 @@ Each milestone ends with: `pnpm check && pnpm test` green, a short demo note, an
 
 - [ ] **#1 Captions:** v1 imports/edits SRT/VTT; Whisper *Generate captions* waits for v1.1 — OK?
 - [ ] **#2 Fast export:** trim-only stream copy allowed with the keyframe-snap hint — OK?
-- [ ] **#3 Projects folder:** `~/Roughcut/<slug>-<shortid>/` — OK?
+- [ ] **#3 Projects folder:** `~/Pincer/<slug>-<shortid>/` — OK?
 - [ ] **#4 Import:** files are copied into `project/media/` in v1 (reference-in-place comes with the desktop wrapper) — OK?
 - [ ] **#5 Backend:** Fastify + pnpm workspaces — OK?
 - [ ] **#6 Prototype files:** move to `prototype/` at M0 — OK?

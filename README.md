@@ -1,4 +1,6 @@
-# Roughcut
+<p align="center">
+  <img src="assets/brand/pincer-lockup-readme.png" alt="Pincer" width="420" />
+</p>
 
 A local, beginner-friendly video cutter built on ffmpeg — no accounts, no cloud, no timeline anxiety.
 **Design locked: Paper Studio** — warm paper chrome, ink type, one cobalt accent, and the footage sitting in a dark neutral monitor.
@@ -27,12 +29,12 @@ pnpm dev        # Fastify API on :5178 + Vite on http://localhost:5173
 ## Repo map
 
 ```
-shared/     @roughcut/shared — Zod Project schema, layout() timing, look/transition/export tables,
+shared/     @pincer/shared — Zod Project schema, layout() timing, look/transition/export tables,
             frame sizes, ffmpeg command builder + fast path, reasons, caption ASS, naming/time helpers
-server/     @roughcut/server — Fastify 5 local API: health, system/settings/reveal, projects CRUD with rev checks,
+server/     @pincer/server — Fastify 5 local API: health, system/settings/reveal, projects CRUD with rev checks,
             multipart asset import, ffprobe, serial media queue, proxy/sprite/waveform builders, Range streaming,
             single-slot export job + SSE progress/cancel/log, bundled Onest SemiBold TTF + OFL (server/assets/fonts/)
-web/        @roughcut/web — React 19 + Vite 7 + Zustand; Paper Studio shell ported from the prototype, self-hosted Onest/Geist Mono,
+web/        @pincer/web — React 19 + Vite 7 + Zustand; Paper Studio shell ported from the prototype, self-hosted Onest/Geist Mono,
             project picker, library (sprites/waveform + text/caption import), pooled player (proxy/full, cuts, crossfades, looks, overlays,
             ducking, compare), timeline editing (trim/split/reorder/speed/transitions), undo/redo + history popover, shortcuts,
             wired inspector (ratio/look/sound/text/captions, draggable text, SRT/VTT), 500 ms autosave,
@@ -40,6 +42,8 @@ web/        @roughcut/web — React 19 + Vite 7 + Zustand; Paper Studio shell po
 prototype/  locked clickable design prototype (open prototype/index.html) + archived theme variants
 docs/       BUILD_PLAN.md (contract + milestones), hero screenshots
 scripts/    dev launcher · real-ffmpeg smoke test · e2e.mjs runner · playwright.config.mjs · e2e/*.spec.mjs
+assets/     brand artwork: README lockup, shaded crab mark, flat Pincer wordmark, original source images
+web/public/ app mark + favicon (crab only)
 DESIGN.md   Paper Studio design system (tokens, type, layout, components, motion, a11y)
 ```
 
@@ -48,8 +52,8 @@ The design system is in [DESIGN.md](DESIGN.md). The design reference itself is [
 
 ## Ground rules already enforced
 
-- **127.0.0.1 only.** Every `/api/*` request needs the per-launch token (`x-roughcut-token`); foreign `Origin` and `Host` headers get a 403. The only places `?token=` is also accepted are the export events stream (M8) and `GET`/`HEAD` asset media URLs (`file|proxy|sprite|waveform`) because image/video tags cannot set headers.
-- **Dev token:** stable across restarts, stored in `.roughcut-dev-token` (gitignored); the Vite proxy injects it. **Prod token:** random per launch; `pnpm start` opens `http://127.0.0.1:<port>/?token=…`.
+- **127.0.0.1 only.** Every `/api/*` request needs the per-launch token (`x-pincer-token`); foreign `Origin` and `Host` headers get a 403. The only places `?token=` is also accepted are the export events stream (M8) and `GET`/`HEAD` asset media URLs (`file|proxy|sprite|waveform`) because image/video tags cannot set headers.
+- **Dev token:** stable across restarts, stored in `.pincer-dev-token` (gitignored); the Vite proxy injects it. **Prod token:** random per launch; `pnpm start` opens `http://127.0.0.1:<port>/?token=…`.
 - **Timing truth:** `layout()` is the only place shot timing and transition overlaps live (`total = Σdur − Σoverlaps`).
 - **Command truth:** `buildExportCommand()` returns `{ presetId, outputName, fast, args, filterGraph, extraFiles }`. The export job dir receives `extraFiles` before spawn — and `font.ttf` (bundled Onest SemiBold TTF + OFL in `server/assets/fonts/`) whenever `project.text` is set (drawtext uses `fontfile=font.ttf` + `textfile=title.txt` + `expansion=none`, no inline escaping, no fontconfig). The server rewrites asset input paths and `concat.txt` to project-absolute files at run time, stages output, and renames it into `exports/` without overwriting.
 - **Fast path:** trim-only cuts (16:9, MP4 1080p, no music, original volume 100%, no normalize, speed 1, no looks/transitions/text/captions) stream-copy through the concat demuxer — source resolution stays as-is and cuts snap to the nearest keyframe.

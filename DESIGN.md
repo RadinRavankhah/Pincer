@@ -1,9 +1,9 @@
-# Roughcut — DESIGN.md
+# Pincer — DESIGN.md
 
 **Theme (locked):** *Paper Studio* — warm paper chrome, ink type, one cobalt accent, and the footage sitting in a dark neutral monitor.
 **Product idea:** the quiet cutting room — a project is just a folder, the footage is the only colour on screen, and a single accent marks the one thing you're doing.
 **Surface mode:** Operate (a tool you finish a task in). Precision and restraint over expression; the brand lives in the details.
-**Working name:** Roughcut — a real editing term for a first assembly.
+**Brand:** Pincer — named for the crab mark (red pincers, blue filmstrip body, white play button). The shaded crab alone is the app mark/favicon (`web/public/`); the README lockup pairs that crab with the flat Pincer wordmark cropped from the user-supplied artwork (`assets/brand/`).
 
 ---
 
@@ -73,7 +73,7 @@ Three-zone shell, one screen, no page scroll.
 │  rows)       ├───────────────────────────────────┴─────────────────┤
 │              │ timeline 232px (272px with a captions track)        │
 ├──────────────┴────────────────────────────────────────────────────┤
-│ status bar 28px  Saved · ~/Roughcut/untitled-cut ····· Under the hood │
+│ status bar 28px  Saved · ~/Pincer/untitled-cut ····· Under the hood │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -81,7 +81,7 @@ Three-zone shell, one screen, no page scroll.
 - Timeline = **a measuring tape**: 1px ticks with labels at a step that stays ≥ 62px apart, half-step minor ticks. Tracks: recessed `#E4E0D8` scroll bed, `#EFECE5` sticky track heads, 2-second ruler, V1 / A1 / T1 (+ C1 when captions exist). Not sprockets, not film-strip kitsch.
 - The viewer frame is sized inside the stage with 38px side / 39px top-bottom breathing room and animates width/height over 260ms when the canvas shape changes.
 - Export is a **right-side sheet** (384px) that replaces the inspector, not a modal; while open the top-bar Export trigger de-emphasises.
-- A project is a folder (`~/Roughcut/<slug>-<shortid>/` with `media/`, `exports/`, `.cache/`). The path is always in the status bar — the beginner's "where are my files?" answered permanently.
+- A project is a folder (`~/Pincer/<slug>-<shortid>/` with `media/`, `exports/`, `.cache/`). The path is always in the status bar — the beginner's "where are my files?" answered permanently.
 
 ## 4. Component vocabulary
 
