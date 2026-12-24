@@ -275,8 +275,15 @@ export function createExportService(
     starting = true
     try {
       const project = await store.get(input.projectId)
-      if (project.shots.length === 0) {
-        throw badRequest('empty_project', 'Add a shot before exporting.')
+      const referenced = new Set<string>()
+      for (const shot of project.shots) referenced.add(shot.assetId)
+      for (const clip of project.audioClips) referenced.add(clip.assetId)
+      if (
+        referenced.size === 0 &&
+        project.text === null &&
+        !(project.captions && project.captions.cues.length > 0)
+      ) {
+        throw badRequest('empty_project', 'Add a clip, audio, text or caption before exporting.')
       }
 
       const exportProject: Project = {
@@ -295,9 +302,6 @@ export function createExportService(
 
       const paths = await store.paths(input.projectId)
       const inputMap = new Map<string, string>()
-      const referenced = new Set<string>()
-      for (const shot of project.shots) referenced.add(shot.assetId)
-      if (project.music) referenced.add(project.music.assetId)
       for (const assetId of referenced) {
         const asset = project.assets.find((candidate) => candidate.id === assetId)
         if (!asset) {

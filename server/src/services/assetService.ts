@@ -71,7 +71,7 @@ export function assetFromProbe(input: {
       ...base,
       proxy: { state: 'pending' },
       sprite: { state: 'pending', cols: SPRITE_COLS, rows: SPRITE_ROWS },
-      waveform: { state: 'none' },
+      waveform: info.hasAudio ? { state: 'pending' } : { state: 'none' },
     }
   }
   if (info.kind === 'audio') {
@@ -133,7 +133,13 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
 
   function enqueueAssetJobs(projectId: string, asset: Asset, projectDir: string): void {
     const kinds: MediaJobKind[] =
-      asset.kind === 'video' ? ['proxy', 'sprite'] : asset.kind === 'audio' ? ['waveform'] : []
+      asset.kind === 'video'
+        ? asset.hasAudio
+          ? ['proxy', 'sprite', 'waveform']
+          : ['proxy', 'sprite']
+        : asset.kind === 'audio'
+          ? ['waveform']
+          : []
     for (const kind of kinds) {
       enqueueJob(projectId, asset.id, asset.file, asset.duration, kind, projectDir)
     }
@@ -200,9 +206,10 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
     const asset = project.assets.find((candidate) => candidate.id === assetId)
     if (!asset) throw notFound('asset_not_found', 'That clip is no longer in this project.')
     const inUse =
-      project.shots.some((shot) => shot.assetId === assetId) || project.music?.assetId === assetId
+      project.shots.some((shot) => shot.assetId === assetId) ||
+      project.audioClips.some((clip) => clip.assetId === assetId)
     if (inUse) {
-      throw conflict('asset_in_use', 'This clip is still used in the edit. Remove its shots first.')
+      throw conflict('asset_in_use', 'This clip is still used in the edit. Remove its clips first.')
     }
     const paths = await store.paths(projectId)
     await queue.cancelAsset(projectId, assetId)

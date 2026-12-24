@@ -7,6 +7,7 @@ import {
   newId,
   type Project,
   ProjectSchema,
+  safeParseProject,
   slugify,
 } from '@pincer/shared'
 import type { ZodError } from 'zod'
@@ -115,7 +116,7 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
     } catch {
       throw notFound('project_not_found', 'Project not found.')
     }
-    const parsed = ProjectSchema.safeParse(raw)
+    const parsed = safeParseProject(raw)
     if (!parsed.success) throw notFound('project_not_found', 'Project not found.')
     return parsed.data
   }
@@ -193,7 +194,7 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
       } catch {
         continue
       }
-      const parsed = ProjectSchema.safeParse(raw)
+      const parsed = safeParseProject(raw)
       if (!parsed.success) continue
       const project = parsed.data
       summaries.push({
@@ -243,7 +244,7 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
       const updatedAt = now()
       const candidate = {
         ...incoming,
-        version: 1,
+        version: 2,
         id: current.id,
         rev: current.rev + 1,
         createdAt: current.createdAt,

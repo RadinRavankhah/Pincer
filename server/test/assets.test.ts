@@ -118,7 +118,7 @@ function waitForAsset(
       const asset = project.assets.find((candidate) => candidate.id === assetId)
       return asset && predicate(asset) ? asset : null
     },
-    { label: `asset ${assetId} condition`, timeoutMs: 25_000 },
+    { label: `asset ${assetId} condition`, timeoutMs: 45_000 },
   )
 }
 
@@ -146,7 +146,7 @@ describe('asset import & background media jobs', () => {
     expect(asset.duration).toBeLessThan(1.2)
     expect(asset.proxy).toEqual({ state: 'pending' })
     expect(asset.sprite).toEqual({ state: 'pending', cols: 10, rows: 1 })
-    expect(asset.waveform).toEqual({ state: 'none' })
+    expect(asset.waveform).toEqual({ state: 'pending' })
     expect(rev).toBe(1)
 
     const dir = projectDir(server, project.id)
@@ -158,8 +158,12 @@ describe('asset import & background media jobs', () => {
     const ready = await waitForAsset(
       project.id,
       asset.id,
-      (candidate) => candidate.proxy.state === 'ready' && candidate.sprite.state === 'ready',
+      (candidate) =>
+        candidate.proxy.state === 'ready' &&
+        candidate.sprite.state === 'ready' &&
+        candidate.waveform.state === 'ready',
     )
+    expect(ready.waveform).toMatchObject({ state: 'ready' })
     expect(ready.proxy.file).toBe(`.cache/proxies/${asset.id}.mp4`)
     expect(ready.sprite).toEqual({
       state: 'ready',
@@ -371,6 +375,7 @@ describe('asset delete', () => {
     doc.shots.push({
       id: newId('s'),
       assetId: second.asset.id,
+      start: 0,
       srcIn: 0,
       srcOut: 0.5,
       speed: 1,

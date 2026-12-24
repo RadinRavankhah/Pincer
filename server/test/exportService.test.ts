@@ -85,6 +85,7 @@ beforeEach(async () => {
       {
         id: 's_one',
         assetId: 'a_one',
+        start: 0,
         srcIn: 0,
         srcOut: 0.9,
         speed: 1,
@@ -95,6 +96,7 @@ beforeEach(async () => {
       {
         id: 's_two',
         assetId: 'a_two',
+        start: 0.9,
         srcIn: 0.1,
         srcOut: 0.9,
         speed: 1,
@@ -105,6 +107,7 @@ beforeEach(async () => {
       {
         id: 's_three',
         assetId: 'a_three',
+        start: 1.7,
         srcIn: 0,
         srcOut: 0.7,
         speed: 1,
@@ -113,7 +116,60 @@ beforeEach(async () => {
         transition: null,
       },
     ]
-    draft.music = { assetId: 'a_music', volume: 0.4 }
+    draft.audioClips = [
+      {
+        id: 'ac_s1',
+        assetId: 'a_one',
+        role: 'source',
+        start: 0,
+        srcIn: 0,
+        srcOut: 0.9,
+        speed: 1,
+        pitch: true,
+        volume: 1,
+        muted: false,
+        linkedShotId: 's_one',
+      },
+      {
+        id: 'ac_s2',
+        assetId: 'a_two',
+        role: 'source',
+        start: 0.9,
+        srcIn: 0.1,
+        srcOut: 0.9,
+        speed: 1,
+        pitch: true,
+        volume: 1,
+        muted: false,
+        linkedShotId: 's_two',
+      },
+      {
+        id: 'ac_s3',
+        assetId: 'a_three',
+        role: 'source',
+        start: 1.7,
+        srcIn: 0,
+        srcOut: 0.7,
+        speed: 1,
+        pitch: true,
+        volume: 1,
+        muted: false,
+        linkedShotId: 's_three',
+      },
+      {
+        id: 'ac_music',
+        assetId: 'a_music',
+        role: 'music',
+        start: 0,
+        srcIn: 0,
+        srcOut: 1.5,
+        speed: 1,
+        pitch: true,
+        volume: 0.4,
+        muted: false,
+        linkedShotId: null,
+      },
+    ]
     draft.text = {
       text: 'Export title',
       style: 'Tape',
@@ -218,6 +274,7 @@ describe('exportService — real ffmpeg', () => {
         {
           id: 's_one',
           assetId: 'a_one',
+          start: 0,
           srcIn: 0,
           srcOut: 0.8,
           speed: 1,
@@ -229,7 +286,21 @@ describe('exportService — real ffmpeg', () => {
       draft.canvas = { ratio: '16:9', fps: 30, ratioChanged: false }
       draft.export = { presetId: 'mp4-1080' }
       draft.sound = { originalVolume: 1, ducking: false, normalize: false }
-      draft.music = null
+      draft.audioClips = [
+        {
+          id: 'ac_fast',
+          assetId: 'a_one',
+          role: 'source',
+          start: 0,
+          srcIn: 0,
+          srcOut: 0.8,
+          speed: 1,
+          pitch: true,
+          volume: 1,
+          muted: false,
+          linkedShotId: 's_one',
+        },
+      ]
       draft.text = null
       draft.captions = null
     })
