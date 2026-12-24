@@ -3,6 +3,7 @@ import type { CSSProperties, MouseEvent, PointerEvent } from 'react'
 import { useState } from 'react'
 import { mediaUrl } from '../lib/api'
 import { fmtMinSec } from '../lib/format'
+import { startMediaDrag } from '../lib/mediaDrag'
 import { useEditorStore } from '../stores/editor'
 import { useProjectStore } from '../stores/project'
 import { pushToast } from '../stores/ui'
@@ -69,6 +70,11 @@ export function MediaCard({ project, asset, selected }: MediaCardProps) {
   return (
     <article
       className={`media-card media-row${asset.kind === 'audio' ? ' audio' : ''}${selected ? ' selected' : ''}`}
+      onPointerDown={(event) => {
+        if (uploading) return
+        if ((event.target as HTMLElement).closest('.media-add')) return
+        startMediaDrag(event, asset, project.id)
+      }}
     >
       <button
         type="button"

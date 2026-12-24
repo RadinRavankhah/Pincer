@@ -119,9 +119,11 @@ export function Viewer() {
 
       const text = current.text
       if (textOverlayRef.current && text) {
-        textOverlayRef.current.hidden = !(t >= text.start && t <= text.end)
+        textOverlayRef.current.hidden = !(t >= text.start - 0.001 && t <= text.end + 0.001)
       }
-      const cue = current.captions?.cues.find((item) => t >= item.start && t <= item.end)
+      const cue = current.captions?.cues.find(
+        (item) => t >= item.start - 0.001 && t <= item.end + 0.001,
+      )
       if (captionSpanRef.current) {
         if (cue) {
           if (captionSpanRef.current.textContent !== cue.text) {
@@ -200,7 +202,7 @@ export function Viewer() {
 
   const text = project.text
   const showText = Boolean(
-    text && hasContent && playheadSec >= text.start && playheadSec <= text.end,
+    text && hasContent && playheadSec >= text.start - 0.001 && playheadSec <= text.end + 0.001,
   )
   const cue = project.captions?.cues.find(
     (item) => playheadSec >= item.start && playheadSec <= item.end,
@@ -349,13 +351,9 @@ export function Viewer() {
         >
           {hasContent ? (
             <>
-              {/* biome-ignore lint/a11y/useMediaCaption: decorative preview frame; captions render as the visible DOM overlay */}
               <video className="player-video" ref={videoARef} preload="auto" muted playsInline />
-              {/* biome-ignore lint/a11y/useMediaCaption: decorative preview frame; captions render as the visible DOM overlay */}
               <video className="player-video" ref={videoBRef} preload="auto" muted playsInline />
-              {/* biome-ignore lint/a11y/useAltText: still preview frames are decorative; the library names the asset */}
               <img className="player-image" ref={imageARef} alt="" />
-              {/* biome-ignore lint/a11y/useAltText: still preview frames are decorative; the library names the asset */}
               <img className="player-image" ref={imageBRef} alt="" />
               <div
                 className="frame-poster"

@@ -41,6 +41,25 @@ function isTypingTarget(target: EventTarget | null): boolean {
   )
 }
 
+function nudgeSelected(deltaSeconds: number): boolean {
+  const selection = useEditorStore.getState().selection
+  const store = useProjectStore.getState()
+  const project = store.project
+  if (!project || !selection) return false
+  if (selection.kind === 'shot') {
+    const shot = project.shots.find((candidate) => candidate.id === selection.id)
+    return shot ? store.moveShot(shot.id, Math.max(0, shot.start + deltaSeconds)) : false
+  }
+  if (selection.kind === 'audio') {
+    const clip = project.audioClips.find((candidate) => candidate.id === selection.id)
+    return clip ? store.moveAudioClip(clip.id, Math.max(0, clip.start + deltaSeconds)) : false
+  }
+  if (selection.kind === 'text' && project.text) {
+    return store.moveText(Math.max(0, project.text.start + deltaSeconds))
+  }
+  return false
+}
+
 export function Editor() {
   countRender('editorRenders')
   const project = useProjectStore((s) => s.project)
@@ -120,6 +139,17 @@ export function Editor() {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
         event.preventDefault()
         projectStore.redo()
+        return
+      }
+      if (
+        event.shiftKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+      ) {
+        event.preventDefault()
+        const step = (event.altKey ? 1 : 0.1) * (event.key === 'ArrowLeft' ? -1 : 1)
+        nudgeSelected(step)
         return
       }
       if (event.ctrlKey || event.metaKey || event.altKey) return

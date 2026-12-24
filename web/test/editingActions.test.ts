@@ -183,3 +183,94 @@ describe('timeline document actions', () => {
     expect(useProjectStore.getState().project?.audioClips).toHaveLength(2)
   })
 })
+
+describe('wave c freeform timeline actions', () => {
+  function withMusicAsset(): Project {
+    const doc = project()
+    doc.assets.push({
+      ...videoAsset('a_music', false),
+      kind: 'audio',
+      name: 'music.mp3',
+      file: 'media/music.mp3',
+      duration: 12,
+      width: 0,
+      height: 0,
+      fps: 0,
+      proxy: { state: 'none' },
+      sprite: { state: 'none', cols: 0, rows: 0 },
+    })
+    return doc
+  }
+
+  it('drops shots at absolute times, rejects overlaps, and drops audio clips at times', () => {
+    const doc = withMusicAsset()
+    useProjectStore.getState().load(doc, null)
+    expect(useProjectStore.getState().addShotAt(doc.assets[0]!, 11)).toBe(true)
+    const added = useProjectStore.getState().project?.shots.at(-1)
+    expect(added).toMatchObject({ assetId: 'a_1', start: 11, srcOut: 4 })
+    expect(useProjectStore.getState().project?.audioClips.at(-1)).toMatchObject({
+      assetId: 'a_1',
+      role: 'source',
+      start: 11,
+      linkedShotId: added?.id,
+    })
+    expect(useProjectStore.getState().addShotAt(doc.assets[0]!, 12)).toBe(false)
+    expect(useProjectStore.getState().addShotAt(doc.assets[0]!, 15)).toBe(true)
+
+    expect(useProjectStore.getState().addAudioAt(doc.assets[2]!, 7)).toBe(true)
+    const music = useProjectStore
+      .getState()
+      .project?.audioClips.find((clip) => clip.role === 'music')
+    expect(music).toMatchObject({ assetId: 'a_music', start: 7, srcOut: 12, linkedShotId: null })
+    expect(useProjectStore.getState().addAudioAt(doc.assets[0]!, 2)).toBe(true)
+    const loose = useProjectStore
+      .getState()
+      .project?.audioClips.filter((clip) => clip.linkedShotId === null)
+    expect(
+      loose?.some((clip) => clip.assetId === 'a_1' && clip.start === 2 && clip.role === 'source'),
+    ).toBe(true)
+  })
+
+  it('moves and trims audio, text and caption cues with history labels', () => {
+    const doc = withMusicAsset()
+    useProjectStore.getState().load(doc, null)
+    expect(useProjectStore.getState().addAudioAt(doc.assets[2]!, 2)).toBe(true)
+    const music = useProjectStore
+      .getState()
+      .project?.audioClips.find((clip) => clip.role === 'music')
+    if (!music) throw new Error('music missing')
+    expect(useProjectStore.getState().trimAudioClip(music.id, 'out', -4)).toBe(true)
+    expect(
+      useProjectStore.getState().project?.audioClips.find((clip) => clip.id === music.id)?.srcOut,
+    ).toBe(8)
+    expect(useProjectStore.getState().moveAudioClip(music.id, 5)).toBe(true)
+    expect(useProjectStore.getState().currentLabel).toBe('Moved audio clip')
+    useProjectStore.getState().undo()
+    expect(
+      useProjectStore.getState().project?.audioClips.find((clip) => clip.id === music.id)?.start,
+    ).toBe(2)
+
+    useProjectStore.getState().addText(0)
+    expect(useProjectStore.getState().moveText(3)).toBe(true)
+    expect(useProjectStore.getState().currentLabel).toBe('Moved text overlay')
+    expect(useProjectStore.getState().trimText('out', 6)).toBe(true)
+    expect(useProjectStore.getState().project?.text).toMatchObject({ start: 3, end: 6 })
+    expect(useProjectStore.getState().currentLabel).toBe('Trimmed text overlay')
+
+    useProjectStore.getState().importCaptions([
+      { start: 0, end: 2, text: 'One' },
+      { start: 3, end: 5, text: 'Two' },
+    ])
+    expect(useProjectStore.getState().moveCaptionCue(1, 4)).toBe(true)
+    expect(useProjectStore.getState().project?.captions?.cues[1]).toMatchObject({
+      start: 4,
+      end: 6,
+    })
+    expect(useProjectStore.getState().trimCaptionCue(1, 'in', 5)).toBe(true)
+    expect(useProjectStore.getState().project?.captions?.cues[1]).toMatchObject({
+      start: 5,
+      end: 6,
+    })
+    expect(useProjectStore.getState().currentLabel).toBe('Trimmed caption')
+  })
+})

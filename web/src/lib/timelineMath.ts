@@ -41,3 +41,37 @@ export function jumpCut(geometry: ProjectLayout, current: number, direction: -1 
   }
   return cuts.find((cut) => cut > current + 0.05) ?? geometry.total
 }
+
+export interface SnapOptions {
+  /** Grid step in seconds (default 0.1 s). */
+  grid?: number
+  /** Magnet radius in screen pixels (default 7 px). */
+  pixelThreshold?: number
+}
+
+/**
+ * Snap a timeline time to the nearest important edge/candidate when close on screen,
+ * otherwise to the 0.1 s grid. Negative results clamp to zero.
+ */
+export function snapTimelineTime(
+  value: number,
+  candidates: readonly number[],
+  pxPerSec: number,
+  options: SnapOptions = {},
+): number {
+  if (!Number.isFinite(value)) return 0
+  const grid = options.grid ?? 0.1
+  const threshold = (options.pixelThreshold ?? 7) / Math.max(pxPerSec, 0.01)
+  let nearest: number | null = null
+  let nearestDistance = Infinity
+  for (const candidate of candidates) {
+    if (!Number.isFinite(candidate)) continue
+    const distance = Math.abs(candidate - value)
+    if (distance <= threshold && distance < nearestDistance) {
+      nearest = candidate
+      nearestDistance = distance
+    }
+  }
+  const result = nearest ?? Math.round(value / grid) * grid
+  return Math.max(0, Math.round(result * 1e6) / 1e6)
+}

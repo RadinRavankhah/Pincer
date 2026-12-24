@@ -15,7 +15,8 @@ interface EditorState {
   selection: Selection
   inspectorTab: InspectorTab
   lookScope: LookScope
-  zoom: number
+  /** Explicit pixels per second; null = auto (fit short cuts, readable scroll on long ones). */
+  zoom: number | null
   playheadSec: number
   playing: boolean
   comparing: boolean
@@ -26,7 +27,7 @@ interface EditorState {
   select(selection: Selection): void
   setInspectorTab(tab: InspectorTab): void
   setLookScope(scope: LookScope): void
-  setZoom(zoom: number): void
+  setZoom(zoom: number | null): void
   setPlayhead(seconds: number): void
   setPlaying(playing: boolean): void
   setComparing(comparing: boolean): void
@@ -40,7 +41,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
     selection: null as Selection,
     inspectorTab: 'trim' as InspectorTab,
     lookScope: 'shot' as LookScope,
-    zoom: 1,
+    zoom: null as number | null,
     playheadSec: 0,
     playing: false,
     comparing: false,
@@ -63,7 +64,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
       set({ lookScope })
     },
     setZoom(zoom) {
-      set({ zoom: Math.min(3, Math.max(1, zoom)) })
+      set({ zoom: zoom === null ? null : Math.min(240, Math.max(1, zoom)) })
     },
     setPlayhead(seconds) {
       set({ playheadSec: Number.isFinite(seconds) ? Math.max(0, seconds) : 0 })

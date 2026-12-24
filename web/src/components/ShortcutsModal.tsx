@@ -7,6 +7,8 @@ const ROWS: Array<{ keys: string[]; label: string; future?: boolean }> = [
   { keys: ['O'], label: 'Trim selected shot end here' },
   { keys: ['[', ']'], label: 'Jump to previous / next cut' },
   { keys: ['←', '→'], label: 'Step one frame' },
+  { keys: ['Shift', '←', '→'], label: 'Nudge selected clip 0.1 s' },
+  { keys: ['Alt', 'Shift', '←', '→'], label: 'Nudge selected clip 1 s' },
   { keys: ['Delete'], label: 'Remove the selected shot' },
   { keys: ['Ctrl', 'Z'], label: 'Undo' },
   { keys: ['Shift', 'Ctrl', 'Z'], label: 'Redo' },

@@ -2,6 +2,7 @@ import {
   type Asset,
   addMusicClipToProject,
   addShotToProject,
+  addSourceAudioClipToProject,
   type CaptionCue,
   clamp,
   type ExportPresetId,
@@ -12,7 +13,9 @@ import {
   layout,
   makeLook,
   moveAudioClipTo,
+  moveCaptionCue as moveCaptionCueOperation,
   moveShotTo,
+  moveTextTo,
   muteAudioClip,
   newId,
   type Project,
@@ -32,8 +35,11 @@ import {
   type TextStyleId,
   type TransitionId,
   transitionDef,
+  trimAudioClip as trimAudioClipOperation,
+  trimCaptionCue as trimCaptionCueOperation,
   trimShotAt,
   trimShot as trimShotOperation,
+  trimText as trimTextOperation,
   unlinkAudio as unlinkAudioOperation,
 } from '@pincer/shared'
 import { create } from 'zustand'
@@ -88,12 +94,15 @@ interface ProjectStoreState {
   endGesture(): void
   rename(name: string): void
   addShot(asset: Asset): boolean
+  addShotAt(asset: Asset, start: number): boolean
+  addAudioAt(asset: Asset, start: number): boolean
   removeShot(shotId: string): void
   trimShot(shotId: string, edge: 'in' | 'out', sourceDelta: number): boolean
   trimAt(shotId: string, edge: 'in' | 'out', time: number): boolean
   splitAt(time: number): string | null
   moveShot(shotId: string, start: number): boolean
   moveAudioClip(audioClipId: string, start: number): boolean
+  trimAudioClip(audioClipId: string, edge: 'in' | 'out', delta: number): boolean
   removeAudioClip(audioClipId: string): void
   setSpeed(shotId: string, speed: number): boolean
   setPitch(shotId: string, pitch: boolean): boolean
@@ -117,6 +126,10 @@ interface ProjectStoreState {
   setTextColor(color: string): boolean
   setTextPosition(x: number, y: number): boolean
   removeText(): boolean
+  moveText(start: number): boolean
+  trimText(edge: 'in' | 'out', time: number): boolean
+  moveCaptionCue(index: number, start: number): boolean
+  trimCaptionCue(index: number, edge: 'in' | 'out', time: number): boolean
   importCaptions(cues: readonly CaptionCue[], style?: TextStyleId): boolean
   setCaptionStyle(style: TextStyleId): boolean
   setCaptionText(index: number, text: string): boolean
@@ -323,6 +336,29 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     return created
   },
 
+  addShotAt(asset, start) {
+    let created = false
+    get().edit((draft) => {
+      created = Boolean(addShotToProject(draft, asset, { start }))
+    }, `Added ${asset.name} to the cut`)
+    return created
+  },
+
+  addAudioAt(asset, start) {
+    let created = false
+    get().edit(
+      (draft) => {
+        if (asset.kind === 'audio') {
+          created = Boolean(addMusicClipToProject(draft, asset, { start }))
+        } else if (asset.kind === 'video' && asset.hasAudio) {
+          created = Boolean(addSourceAudioClipToProject(draft, asset, { start }))
+        }
+      },
+      `Added ${asset.name} at ${start.toFixed(1)} s`,
+    )
+    return created
+  },
+
   removeShot(shotId) {
     get().edit((draft) => {
       removeShotFromProject(draft, shotId)
@@ -372,6 +408,14 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     get().edit((draft) => {
       changed = moveAudioClipTo(draft, audioClipId, start)
     }, 'Moved audio clip')
+    return changed
+  },
+
+  trimAudioClip(audioClipId, edge, delta) {
+    let changed = false
+    get().edit((draft) => {
+      changed = trimAudioClipOperation(draft, audioClipId, edge, delta)
+    }, 'Trimmed audio clip')
     return changed
   },
 
@@ -675,6 +719,38 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       draft.text = null
     }, 'Removed text overlay')
     return true
+  },
+
+  moveText(start) {
+    let changed = false
+    get().edit((draft) => {
+      changed = moveTextTo(draft, start)
+    }, 'Moved text overlay')
+    return changed
+  },
+
+  trimText(edge, time) {
+    let changed = false
+    get().edit((draft) => {
+      changed = trimTextOperation(draft, edge, time)
+    }, 'Trimmed text overlay')
+    return changed
+  },
+
+  moveCaptionCue(index, start) {
+    let changed = false
+    get().edit((draft) => {
+      changed = moveCaptionCueOperation(draft, index, start)
+    }, 'Moved caption')
+    return changed
+  },
+
+  trimCaptionCue(index, edge, time) {
+    let changed = false
+    get().edit((draft) => {
+      changed = trimCaptionCueOperation(draft, index, edge, time)
+    }, 'Trimmed caption')
+    return changed
   },
 
   importCaptions(cues, style) {
