@@ -1,7 +1,7 @@
 # Pincer feedback — capture & solution plan
 
 **Captured:** 2026-12-24, after trying the v0.2.0 Windows desktop build.
-**Status:** Wave A implemented in **v0.2.1** — **FB-01** (library redesign) and **FB-04** (Show in folder) are done; see [mockups/library-v2.png](mockups/library-v2.png) for the implemented library. **FB-02, FB-03, FB-05, FB-06, FB-07** remain planned for the timeline v2 work (v0.3). This file is the shared reference for the next work cycles.
+**Status:** Wave A shipped in **v0.2.1** — **FB-01** (library redesign) and **FB-04** (Show in folder) are done; see [mockups/library-v2.png](mockups/library-v2.png) for the implemented library. Wave B (timeline v2 foundation) is implemented on `main` after v0.2.1: **FB-02** image stills, **FB-06** source audio clips + link/unlink, and **FB-07** absolute starts/gaps/non-video timelines are in the schema, builder, preview, timeline and exports. **FB-03** (media→timeline drag/drop) and the remaining **FB-05** interactions (unified drag for every element, zoom/scroll model) stay in Wave C; see *Wave B implementation notes* at the end of this file.
 
 ## Report summary
 
@@ -56,7 +56,7 @@ FB-06 and FB-07 both require a **project timeline model v2** (absolute positions
 
 ---
 
-## FB-02 — Imported images are a dead end
+## FB-02 — Imported images are a dead end — ✅ stills implemented in Wave B
 
 ### What it does today (observed)
 - The file picker accepts `image/*`; the server probes and stores `Asset.kind = 'image'` with width/height, duration 0, no proxy/sprite/waveform jobs.
@@ -156,7 +156,7 @@ Remove `image/*` from the import accept list and show a clear “Images aren't s
 
 ---
 
-## FB-05 — Dragging elements on the timeline doesn't work
+## FB-05 — Dragging elements on the timeline doesn't work — ◐ basic move/trim in Wave B, unified gestures in Wave C
 
 ### What the code does today (observed)
 - `Timeline.tsx` has pointer gestures for:
@@ -200,7 +200,7 @@ Remove `image/*` from the import accept list and show a clear “Images aren't s
 
 ---
 
-## FB-06 — Video audio as its own timeline element (linked by default)
+## FB-06 — Video audio as its own timeline element (linked by default) — ✅ implemented in Wave B
 
 ### What the code does today (observed)
 - The audio of a video is embedded inside each `Shot`: `buildExportCommand()` decodes `[i:a]` for each shot and filters it with the same `srcIn/srcOut/speed/pitch/volume`; if a shot has no audio it synthesises `anullsrc`.
@@ -245,7 +245,7 @@ Remove `image/*` from the import accept list and show a clear “Images aren't s
 
 ---
 
-## FB-07 — Timeline auto-packs; blank space should be allowed
+## FB-07 — Timeline auto-packs; blank space should be allowed — ✅ model, builder & preview in Wave B
 
 ### What the code does today (observed)
 - `shared/src/layout.ts` computes every shot's `start` sequentially: `start = previous end − overlapBefore`; `total = last end`. There is no `start` field in `ShotSchema`; shots are always adjacent except a fixed 0.6 s transition overlap.
@@ -342,3 +342,16 @@ This likely spans more than one release: **v0.2.1** can ship FB-04 (and FB-01 if
 **Cover-cropped (cover/fill):** scale the image proportionally until it covers the whole canvas, then crop the overflow, centered. No stretching and no black bars. Example: a 4:3 photo in a 16:9 canvas is scaled to fill the frame and loses some top/bottom; a portrait photo in 9:16 loses some sides. (A per-image Fit/letterbox option would be a separate future toggle; default stays cover.)
 
 **Local build requirement:** the Windows installer must also be built on this machine (`pnpm desktop:build`), leaving the runnable artifact at `desktop/release/Pincer-Setup-<version>.exe` + `SHA256SUMS.txt`, verified with `pnpm desktop:smoke`. Do not require downloading the app from GitHub; GitHub Releases/CI remain a secondary CI publishing path.
+
+---
+
+## Wave B implementation notes (2026-12-24)
+
+- **Schema v2 (`shared/src/project.ts`, `shared/src/migrate.ts`):** `Shot.start` is absolute seconds; `audioClips[]` holds `{ id, assetId, role: 'source' | 'music', start, srcIn, srcOut, speed, pitch, volume, muted, linkedShotId }`; old `music` is migrated to a music clip at 0; every v1 video shot with `hasAudio` becomes a shot + linked source clip with deterministic id `src<hash>`/`mus<hash>`. v1 projects are migrated on read by `safeParseProject` in the project store (server + client); `parseProject` accepts v1 once via migration; v2 re-parse is a no-op.
+- **Layout (`shared/src/layout.ts`):** pure absolute geometry; `total = max end` across shots, audio clips, text and captions (no implicit packing, no ripple). Transition overlap only when the incoming shot starts before the previous end; a gap disables the transition.
+- **Editing (`shared/src/editing.ts`):** `addShotToProject` (stills default 4 s, source video shot + linked source clip), `addMusicClipToProject`, `moveShotTo`, `moveAudioClipTo`, `unlinkAudio`, `muteAudioClip`, `setAudioClipVolume`, `setShotPitch`, `removeShotFromProject` (cascades linked audio), `removeAudioClipFromProject`, `trimShot` (stills trim either edge, right edge fixed/right edge duration), speed/pitch only on video, split mirrors linked audio.
+- **Builder (`shared/src/ffmpeg/command.ts`):** per-clip audio inputs/chains; linked source chains join with `acrossfade` on touching transitions or `concat` otherwise; music and unlinked source clips are positioned with `adelay` + `apad`/`atrim` to the full total; ducking applies sidechain compression only to music under unmuted source clips; normalize runs on the combined mix before the limiter. Video gaps/trailing blanks become `color=c=black` segments; stills loop from the image (`-loop 1 … -t duration -i`) and are cover-cropped by the shared `scale=…:force_original_aspect_ratio=increase,crop=…` chain; non-visual timelines use a black canvas. MP3 needs at least one unmuted audio clip; GIF still needs a visual (shot, text or caption).
+- **Fast path (`shared/src/ffmpeg/reasons.ts`):** `mp4-1080`, 16:9 unchanged, contiguous touching video shots starting at 0, speed 1, no looks/stills/transitions/text/captions, original volume 1, normalize off, and audio only as exact linked source clips (one per audio-bearing shot, volume 1, unmuted). Anything else re-encodes; reasons include `Still image(s)`, `Timeline gap`, `Separate audio`, `Music track`, `Muted audio`.
+- **Preview (`web/src/lib/playerMath.ts`, `player.ts`):** pooled video + image slots (`image` assets render `<img>` cover), audio-voice pool keyed per clip (`<audio>` per active source/music clip, muted source vids, linked chains join by active windows, `volume` / `originalVolume` / `music × 0.4` ducking approximation, mute respected), gaps/non-visual cuts show a black frame with `--preview` status, text-only timelines preview text over black.
+- **UI:** Timeline V1 renders stills with image art, transitions only on touching seams, A1 renders all audio clips positioned with waveform + `Music`/`Source` + volume/mute badges; basic drag-to-position for shots and audio clips; Inspector has a Clip inspector (unlink, volume, mute, remove) and image-specific shot tabs (no Speed/Sound); Library offers `+`/still add for images; export/under-the-hood/status/transport gates accept any timeline content.
+- **Verification:** shared 119, server 127, web 42 tests; `pnpm smoke:ffmpeg` 8/8 real exports (incl. gap + still, audio-only, text-only, muted, fast copy); `pnpm e2e` 7 specs incl. new `07-timeline-v2` (stills preview, linked/unlinked audio, delete cascade, black gap, mixed 720p export, audio-only MP3, text-only MP4).

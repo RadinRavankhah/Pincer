@@ -15,7 +15,7 @@ A local, beginner-friendly video cutter built on ffmpeg — no accounts, no clou
 2. Double-click the `.exe`. It is a **per-user assisted NSIS install** — it asks where to install the app (choose any writable folder; the default needs no admin). It adds **Pincer** to the Start Menu and Desktop.
 3. If SmartScreen appears (the build is unsigned), choose **More info → Run anyway**.
 4. Launch **Pincer** from the Start Menu/Desktop. A native window opens by itself — no browser tab, no terminal, no manually started server.
-5. Click **New project**, name it, then import clips/text/captions, edit on the timeline, and use **Export**. Projects live in your home folder under `Pincer\`; settings live in `%APPDATA%\Pincer`.
+5. Click **New project**, name it, then import video, audio, images, text and captions, edit on the timeline, and use **Export**. Projects live in your home folder under `Pincer\`; settings live in `%APPDATA%\Pincer`.
 6. Optional checksum check in PowerShell: `Get-FileHash .\Pincer-Setup-0.2.1.exe -Algorithm SHA256` and compare with `SHA256SUMS.txt`.
 7. Uninstall via **Settings → Apps → Installed apps → Pincer**; your projects and settings stay on disk.
 
@@ -38,7 +38,7 @@ Then either:
 
 The first desktop build downloads Electron and pinned FFmpeg 9.1 essentials (cached under `desktop\vendor\`); later builds reuse them. Source commands (`pnpm dev`, `pnpm start`, etc.) still work unchanged and still use system FFmpeg from `PATH`. See [docs/DESKTOP.md](docs/DESKTOP.md) for architecture, build details and verification.
 
-**M0–M9 are done — v1 is built and verified.** It includes the shared core, local server and media pipeline, paper-themed editor, real timeline editing with history, pooled preview player, wired inspector (ratio/look/sound/text/captions + draggable text + SRT/VTT), and local ffmpeg export with live SSE progress, cancel, done/reveal and Under the hood. M9 added a Playwright end-to-end suite, accessibility/error hardening and performance budgets. **v0.2.0** adds the Electron Windows desktop app and installer; **v0.2.1** reworks the media library (compact rows, search/filter, pinned actions — preview in [docs/mockups/library-v2.png](docs/mockups/library-v2.png)) and fixes Show in folder everywhere.
+**M0–M9 are done — v1 is built and verified.** It includes the shared core, local server and media pipeline, paper-themed editor, real timeline editing with history, pooled preview player, wired inspector (ratio/look/sound/text/captions + draggable text + SRT/VTT), and local ffmpeg export with live SSE progress, cancel, done/reveal and Under the hood. M9 added a Playwright end-to-end suite, accessibility/error hardening and performance budgets. **v0.2.0** adds the Electron Windows desktop app and installer; **v0.2.1** reworks the media library (compact rows, search/filter, pinned actions — preview in [docs/mockups/library-v2.png](docs/mockups/library-v2.png)) and fixes Show in folder everywhere. **After v0.2.1 (Wave B, on `main`)** the editor moves to **timeline v2**: absolute clip positions with real black gaps, video/audio/image stills (4 s default, either edge drag, cover-cropped), separate source-audio and music clips (linked by default, Unlink/trim/mute/volume in the inspector), v1 project migration, gap-aware preview/export, audio-only MP3 and text-only/caption-only MP4/GIF timelines. See [docs/FEEDBACK.md](docs/FEEDBACK.md) for the wave plan and Wave B notes.
 
 ## Quickstart
 
@@ -55,7 +55,7 @@ pnpm dev        # Fastify API on :5178 + Vite on http://localhost:5173
 | `pnpm build` | typecheck, then build the web app into `web/dist` |
 | `pnpm start` | production mode: serve `web/dist` + API, open the browser with `?token=` |
 | `pnpm check` | Biome + TypeScript across `shared`, `server`, `web`, `desktop`, `scripts` |
-| `pnpm test` | Vitest: 293 tests — shared core (schema, layout, editing invariants, looks, command builder + snapshots), server (stores, routes, security, ffmpeg runner, real-ffmpeg builders + asset pipeline + export job/cancel/fast path), web stores/history/gestures/timeline/player math/caption parser/inspector actions/export estimates, and desktop path/port helpers |
+| `pnpm test` | Vitest: 291 tests — shared core (schema + v1→v2 migration, layout/editing invariants, looks, command builder + snapshots), server (stores, routes, security, ffmpeg runner, real-ffmpeg builders + asset pipeline + export job/cancel/fast path), web stores/history/gestures/timeline/player math/audio preview/caption parser/inspector actions/export estimates, and desktop path/port helpers |
 | `pnpm smoke:ffmpeg` | runs the builder's exact args through real system ffmpeg on generated clips (all 5 cases pass; text/GIF jobs use the bundled Onest font) |
 | `pnpm e2e` | builds the prod web app, generates ffmpeg fixtures, starts an isolated production server, and runs 6 Playwright specs in installed Chrome/Edge (empty/error states, happy import→trim→look→text→1080p export→ffprobe→reopen, fast copy, cancel, keyboard/a11y audit, 100-clip perf budgets). Uses isolated temp projects/config; ~31 s here. `E2E_GREP` filters specs; `E2E_BROWSER_PATH` picks a browser |
 | `pnpm desktop:build` | **Windows x64:** builds web, bundles the Electron shell + Fastify server, fetches/caches pinned FFmpeg 9.1 essentials + licenses, and builds `desktop/release/Pincer-Setup-<version>.exe` + `SHA256SUMS.txt`. Source commands stay on system ffmpeg; the installed app uses the bundled copies |
@@ -99,7 +99,7 @@ Desktop app details (architecture, bundled binaries, build/CI, verification) are
 - **Dev token:** stable across restarts, stored in `.pincer-dev-token` (gitignored); the Vite proxy injects it. **Prod token:** random per launch; `pnpm start` opens `http://127.0.0.1:<port>/?token=…`.
 - **Timing truth:** `layout()` is the only place shot timing and transition overlaps live (`total = Σdur − Σoverlaps`).
 - **Command truth:** `buildExportCommand()` returns `{ presetId, outputName, fast, args, filterGraph, extraFiles }`. The export job dir receives `extraFiles` before spawn — and `font.ttf` (bundled Onest SemiBold TTF + OFL in `server/assets/fonts/`) whenever `project.text` is set (drawtext uses `fontfile=font.ttf` + `textfile=title.txt` + `expansion=none`, no inline escaping, no fontconfig). The server rewrites asset input paths and `concat.txt` to project-absolute files at run time, stages output, and renames it into `exports/` without overwriting.
-- **Fast path:** trim-only cuts (16:9, MP4 1080p, no music, original volume 100%, no normalize, speed 1, no looks/transitions/text/captions) stream-copy through the concat demuxer — source resolution stays as-is and cuts snap to the nearest keyframe.
+- **Fast path:** trim-only cuts only — 16:9, MP4 1080p, contiguous touching video shots from 0, speed 1, no looks/stills/transitions/text/captions, original volume 100%, no normalize, and audio only as matching linked source clips — stream-copy through the concat demuxer; source resolution stays as-is and cuts snap to the nearest keyframe. Gaps, stills, music, unlinked/muted audio and any edit re-encode with a plain-language reason.
 
 ## Status
 

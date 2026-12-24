@@ -61,7 +61,7 @@ If you don't object to any of these, just say "begin" — they're all one-line c
 - **Projects** — create / open / rename / delete; folder-backed; atomic autosave; project picker; first-run screen.
 - **Import** — drag-drop or picker; `mp4, mov, mkv, webm` video, `mp3, wav, m4a, aac` audio, `jpg/png` images are probed for metadata; full still-image editing stays out of v1; streamed copy into `media/`, ffprobe metadata, clear error if unreadable.
 - **Media services (background, serial)** — 720p preview proxy, timeline filmstrip sprite, waveform peaks.
-- **Timeline** — shots (select, drag-trim edges, reorder, split at playhead, ripple delete, speed), music, text block, caption cues; zoom + fit; ruler ticks; playhead scrub; keyboard map.
+- **Timeline** — shots and stills at absolute starts (select, drag-trim edges, drag to move, split at playhead, delete without ripple-closing gaps, speed for video), linked source-audio clips + music clips on the audio lane, black gaps, text block, caption cues; zoom + fit; ruler ticks; playhead scrub; keyboard map.
 - **Preview** — proxy playback per shot, CSS-filter look, DOM text overlay (draggable), caption overlay, vignette, crossfade/fade transitions, hold-to-compare, draft/full, mute/volume transport, frame-step, cut-to-cut jump.
 - **Inspector** — Trim, Speed, Look, Sound (shot + music), Text, Captions, Project; canvas ratio 16:9 / 9:16 / 1:1 / 4:5; *This shot / All shots* look scope.
 - **Export** — format cards, length/canvas/time/size estimates, "re-encoding needed for…" reasons, fast trim-only path, live progress from real ffmpeg (`-progress pipe:1`), Cancel, log disclosure, done state, Open file / Show in folder.
@@ -154,11 +154,11 @@ Pincer/
 
 ## 5. Shared contracts
 
-### 5.1 `project.json` v1
+### 5.1 `project.json` v2
 
 ```jsonc
 {
-  "version": 1,
+  "version": 2,
   "id": "p_8f3k2m",
   "rev": 42,                              // server-owned, bumped on every save
   "name": "Untitled cut",
@@ -179,24 +179,32 @@ Pincer/
       "hasAudio": true,
       "proxy":  { "state": "ready", "file": ".cache/proxies/a_1.mp4" },   // pending | building | ready | failed | none
       "sprite": { "state": "ready", "cols": 10, "rows": 1, "file": ".cache/sprites/a_1.jpg" },
-      "waveform": { "state": "ready", "file": ".cache/waveforms/a_1.json" }
+      "waveform": { "state": "ready", "file": ".cache/waveforms/a_1.json" } // videos with audio get a waveform job too
     }
   ],
 
   "shots": [
     {
       "id": "s_1",
-      "assetId": "a_1",
-      "srcIn": 0.8, "srcOut": 12.6,       // seconds in the source
-      "speed": 1,                          // 0.25 – 4
-      "pitch": true,                       // keep sound natural
+      "assetId": "a_1",                   // video or image assets
+      "start": 0,                         // absolute timeline start, seconds
+      "srcIn": 0.8, "srcOut": 12.6,       // seconds in the source (stills: srcIn 0, srcOut = duration ≤ 300)
+      "speed": 1,                          // 0.25 – 4 (video only; stills keep 1)
+      "pitch": true,                       // video only
       "look": { "preset": "Golden hour", "exposure": 0.08, "contrast": 0.06,
                 "saturation": 0.12, "warmth": 0.30, "vignette": 0.10 },
-      "transition": null                   // transition INTO this shot: null | "crossfade" | "fadeblack" | "slideleft" | "slideup" | "whip" | "zoom"
+      "transition": null                   // transition INTO this shot: only applies when touching the previous shot
     }
   ],
 
-  "music": { "assetId": "a_4", "volume": 0.32 },          // null when none
+  "audioClips": [
+    {
+      "id": "ac_1", "assetId": "a_1", "role": "source",   // source = linked/unlinked video audio; music = independent audio asset
+      "start": 0, "srcIn": 0.8, "srcOut": 12.6, "speed": 1, "pitch": true,
+      "volume": 1, "muted": false, "linkedShotId": "s_1"  // null = unlinked; music clips always null
+    }
+  ],                                                    // old v1 `music` is migrated to role "music" at start 0
+
   "sound": { "originalVolume": 0.8, "ducking": true, "normalize": false },
 
   "text": {
@@ -213,31 +221,35 @@ Pincer/
 }
 ```
 
-**Invariants (enforced by Zod in `shared/project.ts`)**
+**Invariants (enforced by Zod in `shared/project.ts`; v1 is migrated by `migrateToV2` before validation)**
 
-- `0 ≤ srcIn < srcOut ≤ asset.duration`, minimum shot length 0.3 s.
-- `speed ∈ [0.25, 4]`; `fps` fixed at 30 for v1.
+- `start ≥ 0`; `0 ≤ srcIn < srcOut ≤ asset.duration` for video, `srcIn = 0` and `0.3 ≤ srcOut ≤ 300` for stills; minimum shot length 0.3 s; `speed ∈ [0.25, 4]` (video only); `fps` fixed at 30.
+- Source audio clips require a video asset with `hasAudio`; music clips require an `audio` asset; `linkedShotId` must point to an existing shot and the linked clip matches its shot's `start/srcIn/srcOut/speed/pitch`; a source clip on a music-only asset or a music clip on a video asset is rejected. `project.music` no longer exists.
+- Audio clips may overlap freely; shots may not overlap unless the incoming shot has a transition (overlap ≤ 0.6 s and only at a touching seam).
 - Look ranges: exposure/contrast/saturation `−0.3…0.3`, warmth `−0.4…0.4`, vignette `0…0.5`.
-- Text `x,y ∈ [0.08, 0.92]`, `0 ≤ start < end ≤ timeline total`.
-- Caption cues sorted, non-overlapping, inside timeline total.
+- Text `x,y ∈ [0.08, 0.92]`; caption cues sorted and non-overlapping; both are clamped inside the timeline total (which itself includes them).
 - `.cache/` files are always rebuildable; deleting the folder must never lose user data.
 - App-level settings (last opened project, projects dir, preview quality) live in the OS app-data dir: `%APPDATA%/Pincer/config.json` (Win), `~/Library/Application Support/Pincer/` (mac), `~/.config/pincer/` (Linux).
 
 ### 5.2 Timing rules — one `layout()` for the whole app
 
-The prototype pretended transitions didn't shorten the cut. The real app must agree with ffmpeg to the frame:
+`layout(project)` in `shared` is the **only** place this math exists; the timeline UI, the preview player, the export builder and the tests all consume it.
 
 ```
-shotDur(i)      = (srcOut − srcIn) / speed
-overlap(i)      = 0.6 s  if shot[i].transition != null and i > 0, else 0
-start(0)        = 0
-start(i)        = start(i−1) + shotDur(i−1) − overlap(i)
-total           = Σ shotDur − Σ overlap
+shotDur(i)      = (shot[i].srcOut − shot[i].srcIn) / shot[i].speed
+shotEnd(i)      = shot[i].start + shotDur(i)                     // absolute; never derived from order
+overlap(i)      = min(0.6, shotDur(i−1), shotDur(i))  when shot[i].transition != null and shot[i].start < shotEnd(i−1)
+                = 0 otherwise                                    // a gap disables the transition
+audioDur(k)     = (clip[k].srcOut − clip[k].srcIn) / clip[k].speed
+audioEnd(k)     = clip[k].start + audioDur(k)
+total           = max(0, shotEnd(·), audioEnd(·), text.end, caption cues.end)
 ```
 
-- `layout(project)` in `shared` is the **only** place this math exists; the timeline UI, the preview player, the export builder and the tests all consume it.
-- Transitions overlap **both picture and shot audio** (`xfade` + `acrossfade`, same 0.6 s). Text/caption times are in timeline seconds, so they stay where the user placed them.
-- Transition duration is fixed at 0.6 s for v1; a picker comes in v1.1.
+- Shots and audio clips hold **absolute** starts. Trimming, deleting or moving one element never repacks or ripple-closes the others; the total shrinks only when no element occupies the tail.
+- Gaps (leading, middle, trailing) are real timeline time: preview shows black, export renders black video + silence. A timeline may have zero shots (muted video only, audio-only, text-only or caption-only) and still be valid.
+- Linked source audio mirrors its shot's `start/srcIn/srcOut/speed/pitch` while linked and moves with it; unlinking freezes it; deleting a shot removes its linked audio (deleting either linked element removes the group's shot/audio pair per the confirmed rule — unlink first to keep one).
+- Transitions attach only to touching seams; a gap disables the transition (the incoming shot keeps `transition` data but `layout` gives it zero overlap and the builder ignores it). Transition duration is fixed at 0.6 s for now.
+- Text/caption times are in absolute timeline seconds.
 
 ### 5.3 Export presets
 
@@ -252,17 +264,15 @@ Size/time estimates: static factors from the prototype, calibrated against the l
 
 ### 5.4 ffmpeg builder rules (`shared/ffmpeg/command.ts`)
 
-- **Inputs:** one `-ss srcIn -to srcOut -i <file>` per shot (2 decimals); music input appended last (skipped for GIF).
-- **Per-shot video chain:** `trim=start=0:end=<span>`, `setpts=PTS-STARTPTS`, speed (`setpts=(1/speed)*PTS`), `fps=30`, look (`eq`, `colorbalance`, `vignette` — same numbers/order as `lookCssFilter`), `scale=W:H:force_original_aspect_ratio=increase`, `crop=W:H`, `setsar=1`, `format=yuv420p`.
-- **Speed audio:** pitch kept → `atempo` chain (0.25× = `atempo=0.5,atempo=0.5`, 4× = `atempo=2,atempo=2`); pitch off → `asetrate=48000×speed,aresample=48000`; then `volume` (only when `originalVolume ≠ 1`), `aresample=48000`, `aformat=channel_layouts=stereo`. Audio-less shots become `anullsrc=r=48000:cl=stereo,atrim=0:<outDur>` silence so the mix never loses a voice.
-- **Joining:** `xfade` (fade / fadeblack / slideleft / slideup / smoothleft / zoomin) with `duration=<overlapBefore>` and `offset=<layout start>`; no transition → `concat=n=2:v=1:a=0`; audio mirrors it with `acrossfade=d=<overlapBefore>:c1=tri:c2=tri` or `concat=n=2:v=0:a=1`. Overlaps are clamped to neighbouring shot durations for very short shots.
-- **Text:** raw text goes to `title.txt`; filter is `drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize=<size×H/720>:fontcolor=…:x=(w-text_w)*x:y=(h-text_h)*y` + style extras (Clean/Bold shadow; Tape = cobalt `boxcolor=0x2B4BDB@1`; Box = `black@0.82`; `boxborderw=10×H/720`). No inline escaping — quotes, colons, `%` survive verbatim (`expansion=none` keeps `%` literal). **The job dir must contain `font.ttf`** (bundled Onest SemiBold TTF) whenever text is set — avoids fontconfig and keeps the face consistent across OSes.
-- **Captions:** `buildCaptionsAss()` emits `captions.ass` (scaled to the output frame, four styles, Tape box = cobalt `&H00DB4B2B`); graph adds `subtitles=captions.ass`. Zero cues → skipped.
-- **Sound bed:** per-shot audio → join → `[voice]`; music `atrim=0:<total>,volume=<vol>` → `[mus]`; ducking → `[voice]asplit=2[voice][sc]` + `[mus][sc]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=350[duck]` + `amix=inputs=2:duration=first:normalize=0`; no ducking → `[voice][mus]amix=…`; normalize → `loudnorm=I=-14:TP=-1.5:LRA=11`; always ends with `alimiter=limit=0.95[aout]`.
-- **Output:** prefix `-y -hide_banner -nostats -progress pipe:1`, then `-filter_complex <graph>`; MP4 `-map [vout] -map [aout] -c:v libx264 -preset medium -crf 19|21 -pix_fmt yuv420p -c:a aac -b:a 192k|160k -ar 48000 -movflags +faststart`; MP3 `-map [aout] -vn -c:a libmp3lame -b:a 192k -ar 48000`; GIF `[vout]fps=12 → palettegen/paletteuse[gifout]` with `-map [gifout] -an -loop 0`.
-- **Fast path (`fastEligible`):** no looks, speed = 1, no transitions, no text, no captions with cues, ratio unchanged (16:9), preset `mp4-1080`, **no music, `originalVolume = 1`, normalize off** → concat demuxer (`file` + `inpoint`/`outpoint`) + `-c copy`. Keeps the source resolution; cuts snap to keyframes (the sheet says so).
+- **Inputs:** each video shot is `-ss srcIn -to srcOut -i <file>`; each still is `-loop 1 -framerate 30 -t <duration> -i <image>`; every audio clip gets its own trimmed audio input (`-ss srcIn -to srcOut -i`, sharing the asset file; skipped for GIF and for muted clips that contribute nothing); text/caption assets are helper files, not inputs.
+- **Per-shot video chain:** `trim=start=0:end=<span>`, `setpts=PTS-STARTPTS`, speed (`setpts=(1/speed)*PTS`), `fps=30`, look (`eq`, `colorbalance`, `vignette`), `scale=W:H:force_original_aspect_ratio=increase`, `crop=W:H`, `setsar=1`, `format=yuv420p`. Stills skip speed and enter as a constant frame loop; the same scale/crop chain gives the **cover-crop** fit.
+- **Runs, transitions and gaps:** touching shots chain with `xfade=transition=…:duration=<overlapBefore>:offset=<placed.start>` when the incoming shot has a transition, otherwise `concat`; non-touching shots form separate runs. Gaps/trailing blanks are rendered as `color=c=black:s=WxH:r=30:d=<seconds>,setsar=1,format=yuv420p` segments; runs and gap segments are concatenated in timeline order into `[vcomp]`. Text/captions are drawn last; non-visual timelines use one black canvas of `total` seconds.
+- **Audio clips:** each clip is `atrim=start=…:end=…,asetpts=PTS-STARTPTS`; pitch kept → `atempo` chain (0.25× = `atempo=0.5,atempo=0.5`, 4× = `atempo=2,atempo=2`), pitch off → `asetrate=48000×speed,aresample=48000`; `aresample=48000`, `aformat=channel_layouts=stereo`; source clips take `originalVolume` and per-clip `volume`, music clips take per-clip `volume`; muted clips are excluded (their span becomes silence); every clip is positioned with `adelay=<start ms>:all=1`, then `apad=whole_dur=<total>,atrim=start=0:end=<total>,asetpts=PTS-STARTPTS`. Linked source clips that touch through a transition are joined with `acrossfade=d=<overlap>:c1=tri:c2=tri` first; other source clips and music clips stay independent. With no audible clips the audio bus is `anullsrc=r=48000:cl=stereo`.
+- **Mix:** source bus (`[voice]`) and music bus (`[music]`) are mixed with `amix=inputs=2:duration=first:normalize=0`; ducking → `[voice]asplit=2[voiceKeep][voiceSc]` + music through `sidechaincompress=threshold=0.02:ratio=8:attack=20:release=350[duck]` (music only, driven by unmuted source clips); no ducking → direct `amix`; normalize → `loudnorm=I=-14:TP=-1.5:LRA=11`; always ends with `alimiter=limit=0.95[aout]`.
+- **Presets:** MP4 1080p crf 19 / AAC 192k, MP4 720p crf 21 / AAC 160k, `-movflags +faststart`; MP3 needs ≥1 unmuted audio clip (`libmp3lame -b:a 192k -ar 48000`, `-vn`); GIF needs a visual source (shot, still, text or caption) and drops audio.
+- **Fast path (`fastEligible`):** only `mp4-1080`, 16:9 unchanged, contiguous touching video shots starting at 0, speed 1, no looks, no stills, no transitions, no text/captions, original volume 1, normalize off, and audio present only as one exact linked source clip per audio-bearing shot (volume 1, unmuted). Everything else re-encodes with reasons (`Still image`, `Timeline gap`, `Separate audio`, `Music track`, `Muted audio`, …). Concat demuxer (`file` + `inpoint`/`outpoint`) + `-c copy`; cuts snap to keyframes.
 - **Return shape:** `{ presetId, outputName, fast, args, filterGraph, extraFiles: [{ name, content }] }`. The server writes `extraFiles` (concat.txt / title.txt / captions.ass) plus `font.ttf` into the job cwd, then spawns ffmpeg with `args`. *Under the hood* renders `toShellCommand(result)`.
-- **Tests:** explicit assertions across schema/layout/looks/frames/reasons/captions + command builder (fast path, full sample, MP3, GIF, speed/pitch, looks, text styles, audio shapes, shell quoting) + 5 snapshots. `pnpm smoke:ffmpeg` runs the real args through ffmpeg on generated clips: full vertical 720 MP4 (look, speed, pitch-off, crossfade, Tape text, Box captions, music, ducking, loudnorm), fast copy, audio-less silence, GIF, MP3.
+- **Tests:** explicit assertions across schema/migration/layout/looks/frames/reasons/captions + command builder (fast path, full sample with linked audio + music + ducking, gap + still render, audio-only MP4, text-only/caption-only, MP3, GIF, speed/pitch, looks, text styles, shell quoting) + snapshots. `pnpm smoke:ffmpeg` runs the real args through ffmpeg on generated clips: full vertical 720 MP4 (look, speed, pitch-off, crossfade, Tape text, Box captions, music, ducking, loudnorm), fast copy, audio-less silence, GIF, MP3, gap + still 720p, audio-only MP4, text-only MP4.
 
 ### 5.5 Project store rules (`server/services/projectStore.ts`)
 
