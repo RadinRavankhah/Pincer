@@ -1,4 +1,10 @@
-import { createEmptyProject, makeLook, type Project, parseProject } from '@pincer/shared'
+import {
+  createEmptyProject,
+  type ExportCalibration,
+  makeLook,
+  type Project,
+  parseProject,
+} from '@pincer/shared'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   exportEstimate,
@@ -75,12 +81,52 @@ describe('exportMath', () => {
     const fast = exportEstimate(doc, 2, 'mp4-1080')
     expect(fast.fast).toBe(true)
     expect(fast.reasons).toEqual([])
-    expect(fast.seconds).toBeCloseTo(1.44, 6)
+    expect(fast.seconds).toBeCloseTo(0.21, 6)
     expect(formatEstimateSeconds(fast.seconds)).toBe('≈ 1 s')
 
     const notFast = exportEstimate(doc, 2, 'mp4-720')
     expect(notFast.fast).toBe(false)
     expect(notFast.seconds).toBeGreaterThan(1)
+  })
+
+  it('uses matching calibration samples for time and size and ignores mismatched modes', () => {
+    const calibration: ExportCalibration = {
+      'mp4-1080': {
+        baseSecondsPerSecond: 0.4,
+        mbPerSecond: 3.5,
+        fast: false,
+        durationSec: 10,
+        elapsedSeconds: 5,
+        sizeBytes: 35_000_000,
+        effort: 1.105,
+        updatedAt: '2026-12-25T10:00:00.000Z',
+      },
+    }
+    const fullDoc = fixture()
+    fullDoc.shots[0]!.look = { preset: 'Warm film', ...makeLook('Warm film') }
+    const full = exportEstimate(fullDoc, 2, 'mp4-1080', calibration)
+    expect(full.fast).toBe(false)
+    expect(full.seconds).toBeCloseTo(2 * 0.4 * 1.105, 6)
+    expect(full.sizeMb).toBe(7)
+    expect(exportSizeMb(10, 'mp4-1080', { calibration, fast: false })).toBe(35)
+
+    const mismatched = exportEstimate(fullDoc, 2, 'mp4-1080', {
+      'mp4-1080': { ...calibration['mp4-1080']!, fast: true },
+    })
+    expect(mismatched.seconds).toBeCloseTo(2 * 1.15 * 1.105 * 1.05, 6)
+    expect(mismatched.sizeMb).toBe(exportSizeMb(2, 'mp4-1080'))
+
+    const fast = exportEstimate(fixture(), 2, 'mp4-1080', {
+      'mp4-1080': {
+        ...calibration['mp4-1080']!,
+        baseSecondsPerSecond: 0.05,
+        mbPerSecond: 2.5,
+        fast: true,
+      },
+    })
+    expect(fast.fast).toBe(true)
+    expect(fast.seconds).toBeCloseTo(0.1, 6)
+    expect(fast.sizeMb).toBe(5)
   })
 
   it('lists the reasons that require re-encoding and scales size by timeline length', () => {
@@ -90,7 +136,7 @@ describe('exportMath', () => {
     expect(estimate.fast).toBe(false)
     expect(estimate.reasons).toEqual(['Look applied to 1 shot'])
     expect(exportSizeMb(2, 'mp4-1080')).toBe(2)
-    expect(exportSizeMb(100, 'mp4-1080')).toBeGreaterThan(100)
+    expect(exportSizeMb(100, 'mp4-1080')).toBe(84)
     expect(estimate.sizeMb).toBe(exportSizeMb(2, 'mp4-1080'))
   })
 })

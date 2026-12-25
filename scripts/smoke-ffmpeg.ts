@@ -304,6 +304,22 @@ generate(
   ],
   'still.png',
 )
+generate(
+  [
+    '-y',
+    '-hide_banner',
+    '-loglevel',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=c=0x4F8A8B:s=360x360:rate=30',
+    '-frames:v',
+    '1',
+    join(mediaDir, 'square.png'),
+  ],
+  'square.png',
+)
 
 // ── projects ─────────────────────────────────────────────────────────────────
 const base = createEmptyProject({ id: 'p_smoke', name: 'Smoke test', now: STAMP })
@@ -487,6 +503,28 @@ const gapStill: Project = {
   audioClips: [],
 }
 
+const fitLetterbox: Project = {
+  ...base,
+  name: 'Smoke fit letterbox',
+  export: { presetId: 'mp4-720' },
+  assets: [imageAsset('a_square', 'square.png')],
+  shots: [
+    {
+      id: 's_square',
+      assetId: 'a_square',
+      start: 0,
+      srcIn: 0,
+      srcOut: 1,
+      speed: 1,
+      pitch: false,
+      look: { preset: 'Original', ...makeLook('Original') },
+      transition: null,
+      fit: 'contain',
+    },
+  ],
+  audioClips: [],
+}
+
 const audioOnly: Project = {
   ...base,
   name: 'Smoke audio only',
@@ -569,6 +607,15 @@ smokeCase('gap-still-mp4', gapStill, {
   duration: 3,
   tolerance: 0.25,
   blackAt: 1.5,
+  nonBlackAt: 0.5,
+})
+smokeCase('fit-letterbox-mp4', fitLetterbox, {
+  video: true,
+  audio: true,
+  width: 1280,
+  height: 720,
+  duration: 1,
+  tolerance: 0.25,
   nonBlackAt: 0.5,
 })
 smokeCase('audio-only-mp4', audioOnly, {

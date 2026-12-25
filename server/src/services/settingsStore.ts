@@ -1,13 +1,34 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import type { ExportCalibration } from '@pincer/shared'
 import { z } from 'zod'
 import { renameWithRetry } from '../fsAtomic'
+
+const ExportCalibrationSampleSchema = z.object({
+  baseSecondsPerSecond: z.number().positive().max(3600),
+  mbPerSecond: z.number().nonnegative().max(100000),
+  fast: z.boolean(),
+  durationSec: z.number().positive().max(86400),
+  elapsedSeconds: z.number().positive().max(3600),
+  sizeBytes: z.number().int().nonnegative(),
+  effort: z.number().positive().max(100),
+  updatedAt: z.string().min(1),
+})
+
+const ExportCalibrationSchema = z.object({
+  'mp4-1080': ExportCalibrationSampleSchema.optional(),
+  'mp4-720': ExportCalibrationSampleSchema.optional(),
+  mp3: ExportCalibrationSampleSchema.optional(),
+  gif: ExportCalibrationSampleSchema.optional(),
+})
 
 export const SettingsSchema = z.object({
   lastOpenedProjectId: z.string().min(1).max(64).nullable(),
   previewQuality: z.enum(['draft', 'full']),
   /** Optional user override for the projects folder; null = default ~/Pincer. */
   projectsDir: z.string().min(1).max(1024).nullable(),
+  /** Measured after successful exports; only the server writes this. */
+  exportCalibration: ExportCalibrationSchema,
 })
 
 export type Settings = z.infer<typeof SettingsSchema>
@@ -17,6 +38,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   lastOpenedProjectId: null,
   previewQuality: 'draft',
   projectsDir: null,
+  exportCalibration: {} as ExportCalibration,
 })
 
 const PartialSettingsSchema = SettingsSchema.partial()

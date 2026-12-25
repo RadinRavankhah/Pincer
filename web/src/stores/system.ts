@@ -27,6 +27,7 @@ const DEFAULT_CONFIG: SystemConfig = {
   lastOpenedProjectId: null,
   previewQuality: 'draft',
   projectsDir: null,
+  exportCalibration: {},
 }
 
 export const useSystemStore = create<SystemState>((set, get) => ({

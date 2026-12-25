@@ -1,10 +1,17 @@
-import { EXPORT_PRESETS, type ExportPresetId, fmtTC, type Project } from '@pincer/shared'
+import {
+  EXPORT_PRESETS,
+  type ExportCalibration,
+  type ExportPresetId,
+  fmtTC,
+  type Project,
+} from '@pincer/shared'
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
-import { exportEstimate, exportSizeMb, formatEstimateSeconds } from '../../lib/exportMath'
+import { exportEstimate, formatEstimateSeconds } from '../../lib/exportMath'
 
 interface ExportConfigProps {
   project: Project
   total: number
+  calibration?: ExportCalibration
   starting: boolean
   onPick: (presetId: ExportPresetId) => void
   onStart: () => void
@@ -15,6 +22,7 @@ interface ExportConfigProps {
 export function ExportConfig({
   project,
   total,
+  calibration,
   starting,
   onPick,
   onStart,
@@ -22,7 +30,7 @@ export function ExportConfig({
   firstCardRef,
 }: ExportConfigProps) {
   const selected = project.export.presetId
-  const estimate = exportEstimate(project, total, selected)
+  const estimate = exportEstimate(project, total, selected, calibration)
   const fast = estimate.fast
   const reasons = estimate.reasons
 
@@ -72,6 +80,7 @@ export function ExportConfig({
         >
           {EXPORT_PRESETS.map((preset) => {
             const on = preset.id === selected
+            const cardEstimate = exportEstimate(project, total, preset.id, calibration)
             return (
               // biome-ignore lint/a11y/useSemanticElements: format card is a styled radio button as prototyped
               <button
@@ -91,7 +100,7 @@ export function ExportConfig({
                   <span className="ex-card-title">{preset.title}</span>
                   <span className="ex-card-sub">{preset.sub}</span>
                 </span>
-                <span className="ex-card-meta">{exportSizeMb(total, preset.id)} MB</span>
+                <span className="ex-card-meta">{cardEstimate.sizeMb} MB</span>
               </button>
             )
           })}
@@ -156,8 +165,9 @@ export function ExportConfig({
           </div>
         </div>
         <p className="sec-note">
-          Runs on this computer with ffmpeg. Nothing is uploaded. Estimates are approximate; the
-          final file size and time depend on your footage.
+          Runs on this computer with ffmpeg. Nothing is uploaded. Estimates are approximate and tune
+          themselves from your last real export on this machine; the final file size and time depend
+          on your footage.
         </p>
       </div>
       <div className="ex-foot">

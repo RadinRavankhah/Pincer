@@ -84,6 +84,27 @@ export async function createApp(opts: CreateAppOptions): Promise<FastifyInstance
   const exports = createExportService(store, {
     ...(opts.fontFile ? { fontFile: opts.fontFile } : {}),
     ...(opts.ffmpegPath ? { ffmpeg: () => opts.ffmpegPath as string } : {}),
+    onExportDone: async (measured) => {
+      const current = settings.get().exportCalibration
+      const durationSec = Math.max(0.001, measured.durationSec)
+      const effort = Math.max(0.05, measured.fast ? 1 : measured.effort)
+      const sample = {
+        baseSecondsPerSecond: Math.min(
+          3600,
+          Math.max(0.001, measured.elapsedSeconds / durationSec / effort),
+        ),
+        mbPerSecond: Math.min(100000, Math.max(0, measured.sizeBytes / 1_000_000 / durationSec)),
+        fast: measured.fast,
+        durationSec: Math.round(durationSec * 1000) / 1000,
+        elapsedSeconds: Math.round(measured.elapsedSeconds * 1000) / 1000,
+        sizeBytes: measured.sizeBytes,
+        effort: Math.round(effort * 1000) / 1000,
+        updatedAt: measured.finishedAt,
+      }
+      await settings.update({
+        exportCalibration: { ...current, [measured.presetId]: sample },
+      })
+    },
   })
   const ctx: AppContext = {
     store,

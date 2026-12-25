@@ -95,6 +95,28 @@ describe('openSettingsStore', () => {
     expect(reopened.get()).toEqual(updated)
   })
 
+  it('persists export calibration samples and restores them on reopen', async () => {
+    const file = join(tempDir(), 'config.json')
+    const store = await openSettingsStore(file)
+    const sample = {
+      baseSecondsPerSecond: 0.42,
+      mbPerSecond: 3.5,
+      fast: false,
+      durationSec: 10,
+      elapsedSeconds: 5.2,
+      sizeBytes: 35_000_000,
+      effort: 1.105,
+      updatedAt: '2026-12-25T10:00:00.000Z',
+    }
+    await store.update({ exportCalibration: { 'mp4-1080': sample } })
+    expect(store.get().exportCalibration).toEqual({ 'mp4-1080': sample })
+    const reopened = await openSettingsStore(file)
+    expect(reopened.get().exportCalibration).toEqual({ 'mp4-1080': sample })
+    expect(JSON.parse(readFileSync(file, 'utf8')).exportCalibration).toEqual({
+      'mp4-1080': sample,
+    })
+  })
+
   it('falls back to defaults for corrupt files and repairs them on the next update', async () => {
     const file = join(tempDir(), 'config.json')
     writeFileSync(file, '{not json', 'utf8')

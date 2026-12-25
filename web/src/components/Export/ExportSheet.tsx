@@ -14,6 +14,7 @@ import { exportEstimate, exportResolution } from '../../lib/exportMath'
 import { messageOf, revealProjectFile } from '../../lib/projectActions'
 import { useEditorStore } from '../../stores/editor'
 import { useProjectStore } from '../../stores/project'
+import { useSystemStore } from '../../stores/system'
 import { pushToast } from '../../stores/ui'
 import { ExportConfig } from './ExportConfig'
 import { ExportDone, type ExportDoneData } from './ExportDone'
@@ -46,6 +47,7 @@ export function ExportSheet() {
   const exportOpen = useEditorStore((s) => s.exportOpen)
   const project = useProjectStore((s) => s.project)
   const folder = useProjectStore((s) => s.folder)
+  const calibration = useSystemStore((s) => s.config.exportCalibration)
   const [view, setView] = useState<View>('config')
   const [starting, setStarting] = useState(false)
   const [canceling, setCanceling] = useState(false)
@@ -75,6 +77,13 @@ export function ExportSheet() {
     esRef.current = null
   }
 
+  function refreshCalibration() {
+    void useSystemStore
+      .getState()
+      .refreshSystem()
+      .catch(() => undefined)
+  }
+
   function applyStatusSnapshot(status: ExportStatusResponse, pid: string, jid: string) {
     if (jobIdRef.current !== jid) return
     if (status.state === 'running') {
@@ -95,6 +104,7 @@ export function ExportSheet() {
         duration: status.duration ?? 0,
       })
       setView('done')
+      refreshCalibration()
       return
     }
     if (status.state === 'failed') {
@@ -121,6 +131,7 @@ export function ExportSheet() {
       setProgress((previous) => ({ ...(previous ?? ZERO_PROGRESS), pct: 100 }))
       setDone({ file: data.file, sizeBytes: data.sizeBytes, duration: data.duration })
       setView('done')
+      refreshCalibration()
       return
     }
     if (data.type === 'error') {
@@ -193,7 +204,12 @@ export function ExportSheet() {
       }
       const current = projectRef.current
       if (!current) return
-      const estimate = exportEstimate(current, layout(current).total, current.export.presetId)
+      const estimate = exportEstimate(
+        current,
+        layout(current).total,
+        current.export.presetId,
+        useSystemStore.getState().config.exportCalibration,
+      )
       const info: RunInfo = {
         presetId: current.export.presetId,
         total: layout(current).total,
@@ -411,6 +427,7 @@ export function ExportSheet() {
         <ExportConfig
           project={project}
           total={total}
+          calibration={calibration}
           starting={starting}
           firstCardRef={firstCardRef}
           onPick={(presetId) => useProjectStore.getState().setExportPreset(presetId)}

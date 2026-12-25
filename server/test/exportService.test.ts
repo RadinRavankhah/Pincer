@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   createExportService,
   type ExportEvent,
+  type ExportMeasurement,
   type ExportService,
 } from '../src/services/exportService'
 import { probeFile } from '../src/services/ffprobe'
@@ -19,6 +20,7 @@ let store: ProjectStore
 let service: ExportService
 let project: Project
 let projectDir: string
+let measurements: ExportMeasurement[] = []
 
 function makeAsset(id: string, name: string, kind: 'video' | 'audio'): Asset {
   return {
@@ -59,7 +61,12 @@ beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'pincer-export-'))
   const projectsDir = join(root, 'projects')
   store = createProjectStore({ projectsDir })
-  service = createExportService(store)
+  measurements = []
+  service = createExportService(store, {
+    onExportDone: (measurement) => {
+      measurements.push(measurement)
+    },
+  })
   project = await store.create({ name: 'Export test' })
   const paths = await store.paths(project.id)
   projectDir = paths.dir
@@ -194,6 +201,22 @@ afterEach(async () => {
 })
 
 describe('exportService — real ffmpeg', () => {
+  it('reports a calibration measurement after a successful export', async () => {
+    const { jobId } = await service.start({ projectId: project.id, presetId: 'mp4-720' })
+    const done = await waitFor(jobId, (job) => job.state !== 'running')
+    expect(done.state).toBe('done')
+    expect(measurements).toHaveLength(1)
+    expect(measurements[0]).toMatchObject({
+      presetId: 'mp4-720',
+      fast: false,
+      effort: 1.27,
+      sizeBytes: done.sizeBytes,
+      durationSec: 2.4,
+    })
+    expect(measurements[0]?.elapsedSeconds).toBeGreaterThan(0)
+    expect(measurements[0]?.finishedAt).toBe(done.finishedAt)
+  })
+
   it('exports a 3-shot project to a playable MP4, emits progress and reports the file', async () => {
     const { jobId } = await service.start({ projectId: project.id, presetId: 'mp4-720' })
     const events: ExportEvent[] = []
@@ -311,6 +334,7 @@ describe('exportService — real ffmpeg', () => {
     // A full re-encode would upscale to 1920×1080; stream copy keeps the 320×180 source.
     expect(info).toMatchObject({ kind: 'video', width: 320, height: 180 })
     expect(info.duration).toBeGreaterThan(0.6)
+    expect(measurements[0]).toMatchObject({ presetId: 'mp4-1080', fast: true, effort: 1 })
   })
 
   it('produces an audio-only MP3 and a GIF when asked', async () => {

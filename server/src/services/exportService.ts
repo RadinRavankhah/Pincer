@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import {
   buildExportCommand,
   type ExportPresetId,
+  encodeReasons,
+  exportEffortFactor,
   layout,
   newId,
   type Project,
@@ -45,10 +47,22 @@ export interface StartExportInput {
   presetId: ExportPresetId
 }
 
+export interface ExportMeasurement {
+  presetId: ExportPresetId
+  fast: boolean
+  effort: number
+  durationSec: number
+  elapsedSeconds: number
+  sizeBytes: number
+  finishedAt: string
+}
+
 export interface ExportServiceOptions {
   fontFile?: string
   ffmpeg?: () => string
   now?: () => string
+  /** Called after a successful export so callers can persist calibration (best effort). */
+  onExportDone?: (measurement: ExportMeasurement) => void | Promise<void>
 }
 
 export interface ExportService {
@@ -166,10 +180,24 @@ export function createExportService(
       projectText: boolean
       total: number
       presetId: ExportPresetId
+      fast: boolean
+      effort: number
+      startedAtMs: number
     },
   ): Promise<void> {
-    const { args, jobDir, stageName, exportsDir, finalName, extraFiles, projectText, total } =
-      context
+    const {
+      args,
+      jobDir,
+      stageName,
+      exportsDir,
+      finalName,
+      extraFiles,
+      projectText,
+      total,
+      fast,
+      effort,
+      startedAtMs,
+    } = context
     const controller = new AbortController()
     job.controller = controller
 
@@ -233,6 +261,22 @@ export function createExportService(
       }
       job.controller = null
       if (activeJob === job) activeJob = null
+      const finishedAt = job.finishedAt
+      if (options.onExportDone) {
+        try {
+          await options.onExportDone({
+            presetId: context.presetId,
+            fast,
+            effort: fast ? 1 : effort,
+            durationSec: Math.max(0.001, total),
+            elapsedSeconds: Math.max(0.001, (Date.now() - startedAtMs) / 1000),
+            sizeBytes: info.size,
+            finishedAt,
+          })
+        } catch {
+          // Calibration is best effort; a settings write must never fail the export.
+        }
+      }
       emit(job, {
         type: 'done',
         file: job.file,
@@ -336,6 +380,8 @@ export function createExportService(
       await rm(join(paths.cacheDir, 'exports'), { recursive: true, force: true })
       await mkdir(jobDir, { recursive: true })
 
+      const calibrationEffort = built.fast ? 1 : exportEffortFactor(encodeReasons(exportProject))
+      const startedAtMs = Date.now()
       const args = built.args.map((arg) => inputMap.get(arg) ?? arg)
       const extraFiles = built.extraFiles.map((file) =>
         file.name === 'concat.txt'
@@ -376,6 +422,9 @@ export function createExportService(
         projectText: project.text !== null,
         total: layout(project).total,
         presetId: input.presetId,
+        fast: built.fast,
+        effort: calibrationEffort,
+        startedAtMs,
       })
       return { jobId }
     } catch (error) {

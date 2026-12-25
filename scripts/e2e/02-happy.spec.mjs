@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import {
+  apiJson,
   createProjectUI,
   ensurePicker,
   exportPathFor,
@@ -115,6 +116,15 @@ test('create, import, trim, look, text, export 1080p, reopen and verify persiste
   const done = await waitForDone(page, 60_000)
   expect(done.fileName).toBe('e2e-smoke.mp4')
   const savedPath = exportPathFor(project.folder, done.fileName)
+  await expect
+    .poll(async () => {
+      const system = await apiJson(request, 'GET', '/api/system')
+      return system.config.exportCalibration?.['mp4-1080']?.fast
+    })
+    .toBe(false)
+  const system = await apiJson(request, 'GET', '/api/system')
+  expect(system.config.exportCalibration['mp4-1080'].baseSecondsPerSecond).toBeGreaterThan(0)
+  expect(system.config.exportCalibration['mp4-1080'].mbPerSecond).toBeGreaterThan(0)
   const doc = await projectDoc(request, project.id)
   const expectedDuration = totalDuration(doc)
   const info = probe(savedPath)

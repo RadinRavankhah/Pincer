@@ -1,4 +1,4 @@
-import type { Asset, ExportPresetId, Project } from '@pincer/shared'
+import type { Asset, ExportCalibration, ExportPresetId, Project } from '@pincer/shared'
 
 export interface HealthResponse {
   ok: true
@@ -11,6 +11,7 @@ export interface SystemConfig {
   lastOpenedProjectId: string | null
   previewQuality: 'draft' | 'full'
   projectsDir: string | null
+  exportCalibration: ExportCalibration
 }
 
 export interface SystemResponse {

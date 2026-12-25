@@ -29,7 +29,12 @@ describe('GET /api/system', () => {
       projectsDir: server.projectsDir,
       platform: process.platform,
       canReveal: true,
-      config: { lastOpenedProjectId: null, previewQuality: 'draft', projectsDir: null },
+      config: {
+        lastOpenedProjectId: null,
+        previewQuality: 'draft',
+        projectsDir: null,
+        exportCalibration: {},
+      },
     })
   })
 })
@@ -45,6 +50,7 @@ describe('PUT /api/system/settings', () => {
       lastOpenedProjectId: 'p_abc1234567',
       previewQuality: 'full',
       projectsDir: null,
+      exportCalibration: {},
     })
     expect(JSON.parse(readFileSync(server.settingsFile, 'utf8'))).toEqual(first.body.config)
 
@@ -56,6 +62,7 @@ describe('PUT /api/system/settings', () => {
       lastOpenedProjectId: 'p_def7654321',
       previewQuality: 'full',
       projectsDir: null,
+      exportCalibration: {},
     })
 
     const system = await server.api('GET', '/api/system')

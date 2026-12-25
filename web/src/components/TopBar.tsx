@@ -4,6 +4,7 @@ import { exportEstimate, formatEstimateSeconds } from '../lib/exportMath'
 import { getActivePlayer } from '../lib/player'
 import { useEditorStore } from '../stores/editor'
 import { useProjectStore } from '../stores/project'
+import { useSystemStore } from '../stores/system'
 import { HistoryPopover } from './HistoryPopover'
 import { BrandMark, ChevronIcon, ExportIcon, HistoryIcon, RedoIcon, UndoIcon } from './icons'
 import { ProjectMenu } from './ProjectMenu'
@@ -17,6 +18,7 @@ export function TopBar() {
   const redo = useProjectStore((s) => s.redo)
   const exportOpen = useEditorStore((s) => s.exportOpen)
   const setExportOpen = useEditorStore((s) => s.setExportOpen)
+  const calibration = useSystemStore((s) => s.config.exportCalibration)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const historyButtonRef = useRef<HTMLButtonElement>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -26,7 +28,9 @@ export function TopBar() {
   const redoLabel = future[future.length - 1]?.label
   const total = layout(project).total
   const hasContent = hasTimelineContent(project)
-  const estimate = hasContent ? exportEstimate(project, total, project.export.presetId) : null
+  const estimate = hasContent
+    ? exportEstimate(project, total, project.export.presetId, calibration)
+    : null
 
   function toggleExport() {
     if (!hasContent) return
