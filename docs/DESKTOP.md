@@ -13,7 +13,7 @@ Installers are attached to [GitHub Releases](https://github.com/RadinRavankhah/P
 - Installer: NSIS **assisted** install — asks where to install (any writable folder; the default per-user folder needs no admin); Start Menu + Desktop shortcuts.
 - Builds are currently **unsigned**, so SmartScreen may say “Unknown publisher” → **More info** → **Run anyway**.
 
-**Current release: v0.3.0** — Timeline v2 and Wave C timeline interactions (media drag/drop, unified drag/trim, snapping, zoom/scroll). See `docs/RELEASE_NOTES_v0.3.0.md` and the release asset checksum.
+**Current release: v0.3.1** — patch for Delete-key coverage (audio/text, linked-audio guard), unified video/audio timeline artwork scaling on zoom and cropping on trim, and isolated smoke profiles. Timeline v2 + Wave C remain from v0.3.0. See `docs/RELEASE_NOTES_v0.3.1.md` and the release asset checksum.
 
 Uninstalling keeps projects and settings unless you remove them yourself.
 
@@ -115,7 +115,7 @@ Bump versions in `package.json`, `shared/package.json`, `server/package.json`, `
 
 - `pnpm check`, `pnpm test`, `pnpm build`, `pnpm e2e`, `pnpm smoke:ffmpeg` still pass unchanged.
 - `pnpm desktop:build` → installer exists, checksum file matches.
-- `pnpm desktop:smoke` → Playwright-driven packaged-app smoke passes (isolated temp projects/APPDATA, PATH stripped of system ffmpeg, imports a generated clip, adds text, exports 1080p, verifies H.264 1920×1080 + AAC with bundled ffprobe, quits and confirms the port is closed). Its detail record is written to `desktop/release/desktop-smoke.json`.
+- `pnpm desktop:smoke` → Playwright-driven packaged-app smoke passes (isolated temp projects/APPDATA/userData via `PINCER_USER_DATA_DIR`, so it can run alongside an installed Pincer; PATH stripped of system ffmpeg, imports a generated clip, adds text, exports 1080p, verifies H.264 1920×1080 + AAC with bundled ffprobe, quits and confirms the port is closed). Its detail record is written to `desktop/release/desktop-smoke.json`.
 - Install → launch from shortcut → window opens without a browser/server.
 - Create/open a project; import, preview, edit, text/music, export; close app → no leftover Pincer process/port; reopen → project persisted.
 - Prove bundled binaries: launch with system ffmpeg removed from `PATH`; exports still succeed.
