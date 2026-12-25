@@ -131,12 +131,21 @@ function buildVisualComposite(
         `fps=${FPS}`,
       ]
       chain.push(...lookFilters(shot.look))
-      chain.push(
-        `scale=${width}:${height}:force_original_aspect_ratio=increase`,
-        `crop=${width}:${height}`,
-        'setsar=1',
-        'format=yuv420p',
-      )
+      if (shot.fit === 'contain') {
+        chain.push(
+          `scale=${width}:${height}:force_original_aspect_ratio=decrease`,
+          `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black`,
+          'setsar=1',
+          'format=yuv420p',
+        )
+      } else {
+        chain.push(
+          `scale=${width}:${height}:force_original_aspect_ratio=increase`,
+          `crop=${width}:${height}`,
+          'setsar=1',
+          'format=yuv420p',
+        )
+      }
       parts.push(`${chain.join(',')}[v${index}]`)
       shotLabels.push(`[v${index}]`)
       return

@@ -102,6 +102,21 @@ describe('timeline document actions', () => {
     expect(useProjectStore.getState().currentLabel).toBe('Transition: Crossfade')
   })
 
+  it('closes the gap before a shot as one history action and undoes it', () => {
+    expect(useProjectStore.getState().moveShot('s_2', 6)).toBe(true)
+    expect(useProjectStore.getState().closeGapBeforeShot('s_2')).toEqual({
+      gap: 2,
+      closed: true,
+      blockedBy: null,
+    })
+    expect(useProjectStore.getState().project?.shots.map((item) => item.start)).toEqual([0, 4])
+    expect(useProjectStore.getState().project?.audioClips[1]?.start).toBe(4)
+    expect(useProjectStore.getState().currentLabel).toBe('Closed gap')
+    expect(useProjectStore.getState().past).toHaveLength(2)
+    useProjectStore.getState().undo()
+    expect(useProjectStore.getState().project?.shots.map((item) => item.start)).toEqual([0, 6])
+  })
+
   it('sets speed and pitch only on video shots and trims at the playhead', () => {
     expect(useProjectStore.getState().setSpeed('s_1', 2)).toBe(true)
     expect(layout(useProjectStore.getState().project!).shots[0]?.duration).toBe(2)

@@ -281,20 +281,32 @@ export function Timeline() {
       splitTarget.placed.end - playhead >= MIN_SHOT_SOURCE / splitTarget.shot.speed - 1e-6,
   )
 
+  const gapClosers = layoutResult.shots.flatMap((placed, index) => {
+    const shot = project.shots[placed.index]
+    if (!shot) return []
+    const previousEnd = index === 0 ? 0 : (layoutResult.shots[index - 1]?.end ?? 0)
+    const gap = Math.round((placed.start - previousEnd) * 1e6) / 1e6
+    if (gap <= TOUCH_EPSILON) return []
+    return [{ shot, gap, left: previousEnd * pxPerSec, width: gap * pxPerSec }]
+  })
+
   function shotBackground(shot: {
     assetId: string
     srcIn: number
     srcOut: number
     speed: number
+    fit?: 'cover' | 'contain'
   }): CSSProperties {
     const asset = assetsById.get(shot.assetId)
     if (!asset) return {}
     if (asset.kind === 'image') {
+      const contain = shot.fit === 'contain'
       return {
         backgroundImage: `url("${mediaUrl(projectIdForUrl, asset.id, 'file')}")`,
-        backgroundSize: 'cover',
+        backgroundSize: contain ? 'contain' : 'cover',
         backgroundPosition: 'center',
         backgroundRepeat: 'no-repeat',
+        ...(contain ? { backgroundColor: '#000' } : {}),
       }
     }
     if (asset.sprite.state === 'ready') {
@@ -685,7 +697,8 @@ export function Timeline() {
           <kbd>S</kbd>
         </button>
         <span className="tl-hint">
-          Drag clips to move · drag edges to trim · Shift+←/→ nudges 0.1 s · gaps stay black
+          Drag clips to move · drag edges to trim · Shift+←/→ nudges 0.1 s · gaps stay black (Close
+          gap pulls later clips in)
         </span>
         <div className="tl-zoom">
           <button
@@ -847,6 +860,42 @@ export function Timeline() {
                   )
                 })
               )}
+              {gapClosers.map(({ shot, gap, left, width }) => {
+                const name = assetsById.get(shot.assetId)?.name ?? 'shot'
+                return (
+                  <button
+                    key={`close-gap-${shot.id}`}
+                    type="button"
+                    className="gap-close"
+                    data-gap-close={shot.id}
+                    style={{
+                      left: `${(left + 2).toFixed(1)}px`,
+                      width: `${Math.max(8, width - 4).toFixed(1)}px`,
+                    }}
+                    title={`Close ${fmtDur(gap)} gap before ${name}`}
+                    aria-label={`Close ${fmtDur(gap)} gap before ${name}`}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      const result = useProjectStore.getState().closeGapBeforeShot(shot.id)
+                      if (result.closed) {
+                        pushToast(`Closed ${fmtDur(result.gap)} gap`, {
+                          actionLabel: 'Undo',
+                          onAction: () => useProjectStore.getState().undo(),
+                        })
+                      } else if (result.blockedBy === 'caption') {
+                        pushToast(
+                          'A caption line crosses this gap — trim or move it before closing.',
+                        )
+                      } else if (result.blockedBy === 'invalid') {
+                        pushToast("Couldn't close that gap with the current clips.")
+                      }
+                    }}
+                  >
+                    <span>{width >= 64 ? 'Close gap' : '←'}</span>
+                  </button>
+                )
+              })}
               {mediaGhost?.lane === 'video' ? (
                 <span
                   className={`media-drop-ghost${mediaGhost.valid ? '' : ' invalid'}`}

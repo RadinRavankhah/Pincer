@@ -415,7 +415,8 @@ export class PlayerController {
     if (!shot) return
     const element = this.visual(slot)
     element.style.filter = this.comparing ? 'none' : lookCssFilter(shot.shot.look)
-    element.style.objectFit = 'cover'
+    element.style.objectFit =
+      slot.asset?.kind === 'image' && shot.shot.fit === 'contain' ? 'contain' : 'cover'
     element.style.transformOrigin = 'center center'
     element.style.willChange = 'opacity, transform'
   }

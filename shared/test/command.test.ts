@@ -223,6 +223,29 @@ describe('buildExportCommand — gaps, stills and non-video timelines', () => {
     )
   })
 
+  it('letterboxes a contained still with pad instead of cropping', () => {
+    const project = baseProject()
+    project.export.presetId = 'mp4-720'
+    project.assets = [imageAsset({ id: 'a_square', file: 'media/square.png' })]
+    project.shots = [
+      shot({
+        id: 's_square',
+        assetId: 'a_square',
+        start: 0,
+        srcIn: 0,
+        srcOut: 4,
+        speed: 1,
+        pitch: false,
+        fit: 'contain',
+      }),
+    ]
+    const result = buildExportCommand(project)
+    expect(result.filterGraph).toContain(
+      '[0:v]trim=start=0:end=4,setpts=PTS-STARTPTS,fps=30,scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[v0]',
+    )
+    expect(result.filterGraph).not.toContain('force_original_aspect_ratio=increase')
+  })
+
   it('renders text-only and caption-only MP4s on black', () => {
     const textProject = baseProject()
     textProject.text = { ...SAMPLE_TEXT, start: 0, end: 3, text: 'Only text' }

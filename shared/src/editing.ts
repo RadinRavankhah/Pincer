@@ -10,7 +10,9 @@ import {
   MIN_AUDIO_SOURCE,
   MIN_SHOT_SOURCE,
   type Project,
+  SHOT_FIT_IDS,
   type Shot,
+  type ShotFit,
 } from './project'
 import type { TransitionId } from './transitions'
 import { TRANSITION_IDS } from './transitions'
@@ -162,6 +164,86 @@ function placedShot(project: Project, shotId: string): ShotAtTime | null {
   const shot = project.shots[index]
   const placed = layout(project).shots[index]
   return shot && placed ? { shot, placed, index } : null
+}
+
+export interface CloseGapResult {
+  /** Gap length in seconds before the shot (0 when there was none). */
+  gap: number
+  closed: boolean
+  blockedBy: 'caption' | 'invalid' | null
+}
+
+/** Length of the visual gap immediately before a shot (including a leading gap). */
+export function gapBeforeShot(project: Project, shotId: string): number {
+  const index = project.shots.findIndex((candidate) => candidate.id === shotId)
+  const shot = project.shots[index]
+  if (!shot) return 0
+  const previous = index > 0 ? project.shots[index - 1] : undefined
+  const previousEnd = previous ? shotEnd(previous) : 0
+  const gap = round6(shot.start - previousEnd)
+  return gap > EPSILON ? gap : 0
+}
+
+/**
+ * Close the visual gap before a shot: pull that shot and every later shot (with
+ * linked/source audio and any audio/text/caption clips starting at or after it)
+ * left by the gap length. Clips inside or spanning the gap stay put; a caption
+ * crossing the gap blocks the command instead of creating overlapping cues.
+ */
+export function closeGapBeforeShot(project: Project, shotId: string): CloseGapResult {
+  const index = project.shots.findIndex((candidate) => candidate.id === shotId)
+  const shot = project.shots[index]
+  if (!shot) return { gap: 0, closed: false, blockedBy: null }
+  const gap = gapBeforeShot(project, shotId)
+  if (gap <= EPSILON) return { gap: 0, closed: false, blockedBy: null }
+  const threshold = shot.start
+  const gapStart = round6(threshold - gap)
+  if (
+    project.captions?.cues.some(
+      (cue) => cue.start < threshold - EPSILON && cue.end > gapStart + EPSILON,
+    )
+  ) {
+    return { gap, closed: false, blockedBy: 'caption' }
+  }
+  const backup = JSON.parse(
+    JSON.stringify({
+      shots: project.shots,
+      audioClips: project.audioClips,
+      text: project.text,
+      captions: project.captions,
+    }),
+  ) as Pick<Project, 'shots' | 'audioClips' | 'text' | 'captions'>
+  for (let cursor = index; cursor < project.shots.length; cursor += 1) {
+    const current = project.shots[cursor]
+    if (!current) continue
+    current.start = round6(current.start - gap)
+    syncLinkedAudio(project, current)
+  }
+  for (const clip of project.audioClips) {
+    if (clip.linkedShotId === null && clip.start >= threshold - EPSILON) {
+      clip.start = round6(clip.start - gap)
+    }
+  }
+  if (project.text && project.text.start >= threshold - EPSILON) {
+    project.text.start = round6(project.text.start - gap)
+    project.text.end = round6(project.text.end - gap)
+  }
+  if (project.captions) {
+    for (const cue of project.captions.cues) {
+      if (cue.start >= threshold - EPSILON) {
+        cue.start = round6(cue.start - gap)
+        cue.end = round6(cue.end - gap)
+      }
+    }
+  }
+  if (!shotsValid(project)) {
+    project.shots = backup.shots
+    project.audioClips = backup.audioClips
+    project.text = backup.text
+    project.captions = backup.captions
+    return { gap, closed: false, blockedBy: 'invalid' }
+  }
+  return { gap, closed: true, blockedBy: null }
 }
 
 /** Trim one edge. Non-rippling: gaps are allowed to appear, neighbours never move unless a transition seam forces an overlap update. */
@@ -432,6 +514,14 @@ export function setShotSpeed(project: Project, shotId: string, speed: number): b
   return true
 }
 
+export function setShotFit(project: Project, shotId: string, fit: ShotFit): boolean {
+  const shot = project.shots.find((candidate) => candidate.id === shotId)
+  if (!shot || !isImageShot(project, shot) || !SHOT_FIT_IDS.includes(fit)) return false
+  if ((shot.fit ?? 'cover') === fit) return false
+  shot.fit = fit
+  return true
+}
+
 export function setShotPitch(project: Project, shotId: string, pitch: boolean): boolean {
   const shot = project.shots.find((candidate) => candidate.id === shotId)
   if (!shot || shot.pitch === pitch) return false
@@ -580,6 +670,7 @@ export function addShotToProject(
       pitch: false,
       look: { preset: 'Original', ...makeLook('Original') },
       transition: null,
+      fit: 'cover',
     }
   } else {
     const duration = round6(asset.duration)

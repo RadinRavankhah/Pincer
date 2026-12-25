@@ -4,7 +4,9 @@ import {
   addShotToProject,
   addSourceAudioClipToProject,
   type CaptionCue,
+  type CloseGapResult,
   clamp,
+  closeGapBeforeShot as closeGapBeforeShotOperation,
   type ExportPresetId,
   exportPreset,
   LOOK_PRESETS,
@@ -25,7 +27,9 @@ import {
   removeAudioClipFromProject,
   removeShotFromProject,
   type Shot,
+  type ShotFit,
   setAudioClipVolume as setAudioClipVolumeOperation,
+  setShotFit as setShotFitOperation,
   setShotPitch,
   setShotSpeed,
   setShotTransition,
@@ -101,11 +105,13 @@ interface ProjectStoreState {
   trimAt(shotId: string, edge: 'in' | 'out', time: number): boolean
   splitAt(time: number): string | null
   moveShot(shotId: string, start: number): boolean
+  closeGapBeforeShot(shotId: string): CloseGapResult
   moveAudioClip(audioClipId: string, start: number): boolean
   trimAudioClip(audioClipId: string, edge: 'in' | 'out', delta: number): boolean
   removeAudioClip(audioClipId: string): boolean
   setSpeed(shotId: string, speed: number): boolean
   setPitch(shotId: string, pitch: boolean): boolean
+  setShotFit(shotId: string, fit: ShotFit): boolean
   setTransition(shotId: string, transition: TransitionId | null): boolean
   setMusic(asset: Asset): boolean
   clearMusic(): void
@@ -403,6 +409,14 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     return changed
   },
 
+  closeGapBeforeShot(shotId) {
+    let result: CloseGapResult = { gap: 0, closed: false, blockedBy: null }
+    get().edit((draft) => {
+      result = closeGapBeforeShotOperation(draft, shotId)
+    }, 'Closed gap')
+    return result
+  },
+
   moveAudioClip(audioClipId, start) {
     let changed = false
     get().edit((draft) => {
@@ -442,6 +456,16 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
         changed = setShotPitch(draft, shotId, pitch)
       },
       pitch ? 'Kept audio pitch' : 'Changed audio pitch',
+    )
+    return changed
+  },
+  setShotFit(shotId, fit) {
+    let changed = false
+    get().edit(
+      (draft) => {
+        changed = setShotFitOperation(draft, shotId, fit)
+      },
+      fit === 'contain' ? 'Fit still with letterbox' : 'Fill still to cover',
     )
     return changed
   },

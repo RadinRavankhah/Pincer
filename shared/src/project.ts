@@ -59,6 +59,9 @@ export const AssetSchema = z.object({
   waveform: z.object({ state: JobStateSchema, file: z.string().optional() }),
 })
 
+export const SHOT_FIT_IDS = ['cover', 'contain'] as const
+export type ShotFit = (typeof SHOT_FIT_IDS)[number]
+
 export const ShotSchema = z.object({
   id: IdSchema,
   assetId: IdSchema,
@@ -70,6 +73,8 @@ export const ShotSchema = z.object({
   pitch: z.boolean(),
   look: LookSchema,
   transition: z.enum(TRANSITION_IDS).nullable(),
+  /** Still-image framing: fill/crop (default) or fit with black bars. */
+  fit: z.enum(SHOT_FIT_IDS).optional(),
 })
 
 export const AUDIO_CLIP_ROLES = ['source', 'music'] as const
@@ -185,6 +190,9 @@ export const ProjectSchema = z
           )
         }
       } else if (asset.kind === 'video') {
+        if (shot.fit === 'contain') {
+          issue(['shots', index, 'fit'], 'Only still images can fit with letterbox bars.')
+        }
         if (asset.duration > 0 && shot.srcOut > asset.duration + EPSILON) {
           issue(
             ['shots', index, 'srcOut'],

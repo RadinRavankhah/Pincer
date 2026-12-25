@@ -3,6 +3,8 @@ import {
   addMusicClipToProject,
   addShotToProject,
   addSourceAudioClipToProject,
+  closeGapBeforeShot,
+  gapBeforeShot,
   moveAudioClipTo,
   moveCaptionCue,
   moveShotTo,
@@ -11,6 +13,7 @@ import {
   removeAudioClipFromProject,
   removeShotFromProject,
   setAudioClipVolume,
+  setShotFit,
   setShotPitch,
   setShotSpeed,
   setShotTransition,
@@ -107,6 +110,24 @@ describe('adding media', () => {
     expect(layout(project).total).toBe(7)
     expect(() => parseProject(project)).not.toThrow()
   })
+})
+
+it('toggles still fit between cover crop and contain letterbox', () => {
+  const project = createEmptyProject({ id: 'p_fit', now: '2026-01-01T00:00:00.000Z' })
+  project.assets = catalogue().assets
+  const stillAsset = project.assets.find((asset) => asset.id === 'img')!
+  const videoAssetItem = project.assets.find((asset) => asset.id === 'a')!
+  const still = addShotToProject(project, stillAsset)!
+  const video = addShotToProject(project, videoAssetItem)!
+  expect(still.fit).toBe('cover')
+  expect(setShotFit(project, still.id, 'contain')).toBe(true)
+  expect(still.fit).toBe('contain')
+  expect(setShotFit(project, still.id, 'contain')).toBe(false)
+  expect(setShotFit(project, video.id, 'contain')).toBe(false)
+  expect(video.fit).toBeUndefined()
+  expect(() => parseProject(project)).not.toThrow()
+  expect(setShotFit(project, still.id, 'cover')).toBe(true)
+  expect(still.fit).toBe('cover')
 })
 
 describe('non-rippling trims', () => {
@@ -340,6 +361,99 @@ describe('speed, pitch and transitions', () => {
     expect(project.shots[1]?.start).toBeCloseTo(2.4, 6)
     expect(project.shots[2]?.start).toBeCloseTo(5.8, 6)
     expect(() => parseProject(project)).not.toThrow()
+  })
+})
+
+describe('still fit validation', () => {
+  it('rejects contain fit on video shots', () => {
+    const project = touchingProject()
+    project.shots[0]!.fit = 'contain'
+    expect(() => parseProject(project)).toThrow(/Only still images/)
+  })
+})
+
+describe('closing visual gaps', () => {
+  it('pulls later shots, linked audio and anchored audio/text/captions left by the gap', () => {
+    const project = projectWithGap()
+    project.audioClips.push(audioClip({ id: 'ac_m', assetId: 'm', start: 6, srcIn: 0, srcOut: 3 }))
+    project.text = {
+      text: 'After',
+      style: 'Clean',
+      size: 46,
+      color: '#F2ECDF',
+      x: 0.5,
+      y: 0.2,
+      start: 7,
+      end: 8,
+    }
+    project.captions = {
+      style: 'Clean',
+      cues: [
+        { start: 6, end: 7, text: 'After gap' },
+        { start: 7.5, end: 8.5, text: 'Later' },
+      ],
+    }
+    expect(gapBeforeShot(project, 's_b')).toBe(2)
+    expect(closeGapBeforeShot(project, 's_b')).toEqual({
+      gap: 2,
+      closed: true,
+      blockedBy: null,
+    })
+    expect(project.shots.map((item) => item.start)).toEqual([0, 4])
+    expect(project.audioClips.find((clip) => clip.id === 'au_b')?.start).toBe(4)
+    expect(project.audioClips.find((clip) => clip.id === 'ac_m')?.start).toBe(4)
+    expect(project.text).toMatchObject({ start: 5, end: 6 })
+    expect(project.captions?.cues).toEqual([
+      { start: 4, end: 5, text: 'After gap' },
+      { start: 5.5, end: 6.5, text: 'Later' },
+    ])
+    expect(layout(project).total).toBe(7)
+    expect(() => parseProject(project)).not.toThrow()
+  })
+
+  it('closes a leading gap and shifts overlays anchored at the first shot', () => {
+    const project = createEmptyProject({ id: 'p_lead', now: '2026-01-01T00:00:00.000Z' })
+    project.assets = catalogue().assets
+    project.shots = [shot({ id: 's_a', assetId: 'a', start: 2, srcIn: 0, srcOut: 4 })]
+    project.audioClips = [
+      sourceClip({ id: 'au_a', assetId: 'a', start: 2, srcIn: 0, srcOut: 4, linkedShotId: 's_a' }),
+    ]
+    project.text = {
+      text: 'Lead',
+      style: 'Clean',
+      size: 46,
+      color: '#F2ECDF',
+      x: 0.5,
+      y: 0.2,
+      start: 3,
+      end: 4,
+    }
+    project.captions = { style: 'Clean', cues: [{ start: 2.5, end: 3.5, text: 'Lead cue' }] }
+    expect(gapBeforeShot(project, 's_a')).toBe(2)
+    expect(closeGapBeforeShot(project, 's_a')).toEqual({ gap: 2, closed: true, blockedBy: null })
+    expect(project.shots[0]?.start).toBe(0)
+    expect(project.audioClips[0]?.start).toBe(0)
+    expect(project.text).toMatchObject({ start: 1, end: 2 })
+    expect(project.captions?.cues[0]).toEqual({ start: 0.5, end: 1.5, text: 'Lead cue' })
+    expect(layout(project).total).toBe(4)
+    expect(() => parseProject(project)).not.toThrow()
+  })
+
+  it('refuses to close a gap crossed by a caption and leaves the timeline untouched', () => {
+    const project = projectWithGap()
+    project.captions = { style: 'Clean', cues: [{ start: 4.5, end: 5.5, text: 'In gap' }] }
+    expect(closeGapBeforeShot(project, 's_b')).toEqual({
+      gap: 2,
+      closed: false,
+      blockedBy: 'caption',
+    })
+    expect(project.shots[1]?.start).toBe(6)
+    expect(project.audioClips[1]?.start).toBe(6)
+    expect(closeGapBeforeShot(project, 's_a')).toEqual({
+      gap: 0,
+      closed: false,
+      blockedBy: null,
+    })
   })
 })
 

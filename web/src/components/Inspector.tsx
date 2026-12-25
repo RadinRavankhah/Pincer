@@ -549,10 +549,12 @@ function ShotInspector({ project, shot }: { project: Project; shot: Shot }) {
   const setTab = useEditorStore((s) => s.setInspectorTab)
   const setSpeed = useProjectStore((s) => s.setSpeed)
   const setPitch = useProjectStore((s) => s.setPitch)
+  const setShotFit = useProjectStore((s) => s.setShotFit)
   const placed = layout(project).shots[project.shots.findIndex((item) => item.id === shot.id)]
   const asset = project.assets.find((candidate) => candidate.id === shot.assetId)
   const index = project.shots.findIndex((item) => item.id === shot.id)
   const isImage = asset?.kind === 'image'
+  const currentFit = shot.fit ?? 'cover'
   const hasSound = asset?.kind === 'video' && asset.hasAudio
   const tabs: Array<[InspectorTab, string]> = [
     ['trim', 'Trim'],
@@ -610,7 +612,7 @@ function ShotInspector({ project, shot }: { project: Project; shot: Shot }) {
                   </div>
                   <div className="trim-cell">
                     <div className="k">Fit</div>
-                    <div className="v">Cover crop</div>
+                    <div className="v">{currentFit === 'contain' ? 'Letterbox' : 'Cover crop'}</div>
                   </div>
                 </div>
               ) : (
@@ -635,10 +637,38 @@ function ShotInspector({ project, shot }: { project: Project; shot: Shot }) {
               )}
             </div>
             {isImage ? (
-              <p className="sec-note">
-                Drag either edge on the timeline to make the still shorter or longer. Stills are
-                cover-cropped to the canvas and have no speed or sound.
-              </p>
+              <>
+                <div className="sec">
+                  <div className="sec-title">Picture fit</div>
+                  {/* biome-ignore lint/a11y/useSemanticElements: button group styled as a segmented control */}
+                  <div className="seg" role="group" aria-label="Still picture fit">
+                    <button
+                      type="button"
+                      className={currentFit === 'cover' ? 'on' : ''}
+                      aria-pressed={currentFit === 'cover'}
+                      onClick={() => setShotFit(shot.id, 'cover')}
+                    >
+                      Fill · crop
+                    </button>
+                    <button
+                      type="button"
+                      className={currentFit === 'contain' ? 'on' : ''}
+                      aria-pressed={currentFit === 'contain'}
+                      onClick={() => setShotFit(shot.id, 'contain')}
+                    >
+                      Fit · letterbox
+                    </button>
+                  </div>
+                  <p className="sec-note">
+                    Fill crops the overflow to cover the canvas. Fit shows the whole image with
+                    black bars where it doesn’t match.
+                  </p>
+                </div>
+                <p className="sec-note">
+                  Drag either edge on the timeline to make the still shorter or longer. Stills have
+                  no speed or sound.
+                </p>
+              </>
             ) : (
               <div className="sec">
                 <div className="sec-title">Trim at the playhead</div>
