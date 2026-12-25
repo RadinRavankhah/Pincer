@@ -1138,6 +1138,7 @@ function CaptionRow({
 }) {
   const [draft, setDraft] = useState(cue.text)
   const focused = useRef(false)
+  const select = useEditorStore((s) => s.select)
   const beginGesture = useProjectStore((s) => s.beginGesture)
   const gestureEdit = useProjectStore((s) => s.gestureEdit)
   const endGesture = useProjectStore((s) => s.endGesture)
@@ -1169,6 +1170,7 @@ function CaptionRow({
         aria-label={`Caption ${index + 1}`}
         onFocus={() => {
           focused.current = true
+          select({ kind: 'caption', cueIndex: index })
           beginGesture(`Edited caption ${index + 1}`)
         }}
         onBlur={() => {
@@ -1242,7 +1244,16 @@ function CaptionsInspector({ project }: { project: Project }) {
                 key={`${cue.start}-${cue.end}`}
                 index={index}
                 cue={cue}
-                onRemove={() => removeCaptionCue(index)}
+                onRemove={() => {
+                  const selection = useEditorStore.getState().selection
+                  if (selection?.kind === 'caption') {
+                    if (selection.cueIndex === index) select(null)
+                    else if (selection.cueIndex > index) {
+                      select({ kind: 'caption', cueIndex: selection.cueIndex - 1 })
+                    }
+                  }
+                  removeCaptionCue(index)
+                }}
               />
             ))
           )}

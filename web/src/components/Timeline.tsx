@@ -566,7 +566,7 @@ export function Timeline() {
     event.stopPropagation()
     const cue = doc.captions?.cues[cueIndex]
     if (!cue) return
-    select({ kind: 'caption' })
+    select({ kind: 'caption', cueIndex })
     const startX = event.clientX
     const initialEdge = edge === 'in' ? cue.start : cue.end
     const candidates = snapCandidates({ cueIndex })
@@ -1070,7 +1070,7 @@ export function Timeline() {
                   <button
                     key={`${item.start}:${item.end}:${item.text}`}
                     type="button"
-                    className={`cap-block${selection?.kind === 'caption' ? ' on selected' : ''}${draggingKey === `caption:${index}` ? ' dragging' : ''}`}
+                    className={`cap-block${selection?.kind === 'caption' && selection.cueIndex === index ? ' on selected' : ''}${draggingKey === `caption:${index}` ? ' dragging' : ''}`}
                     style={{
                       left: `${(item.start * pxPerSec).toFixed(1)}px`,
                       width: `${Math.max(18, (item.end - item.start) * pxPerSec).toFixed(1)}px`,
@@ -1082,13 +1082,13 @@ export function Timeline() {
                         start: item.start,
                         duration: Math.max(0.1, item.end - item.start),
                         candidates: snapCandidates({ cueIndex: index }),
-                        selectFirst: () => select({ kind: 'caption' }),
+                        selectFirst: () => select({ kind: 'caption', cueIndex: index }),
                         commit: (target) => {
                           useProjectStore.getState().moveCaptionCue(index, target)
                         },
                       })
                     }
-                    onClick={() => select({ kind: 'caption' })}
+                    onClick={() => select({ kind: 'caption', cueIndex: index })}
                     title={`${item.text} — drag to move, drag edges to trim`}
                   >
                     <span

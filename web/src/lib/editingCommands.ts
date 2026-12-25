@@ -90,5 +90,15 @@ export function deleteSelected(): boolean {
     })
     return true
   }
+  if (selection.kind === 'caption') {
+    if (!project.captions?.cues[selection.cueIndex]) return false
+    if (!store.removeCaptionCue(selection.cueIndex)) return false
+    useEditorStore.getState().select(null)
+    pushToast(`Caption line ${selection.cueIndex + 1} removed`, {
+      actionLabel: 'Undo',
+      onAction: () => useProjectStore.getState().undo(),
+    })
+    return true
+  }
   return false
 }

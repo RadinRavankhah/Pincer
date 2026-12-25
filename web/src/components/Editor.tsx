@@ -97,7 +97,7 @@ export function Editor() {
             ? project.audioClips.some((clip) => clip.id === selection.id)
             : selection.kind === 'text'
               ? Boolean(project.text)
-              : Boolean(project.captions)
+              : Boolean(project.captions?.cues[selection.cueIndex])
     if (!exists) useEditorStore.getState().select(null)
   }, [project, selection])
 

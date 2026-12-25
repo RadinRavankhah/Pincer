@@ -9,7 +9,7 @@ const ROWS: Array<{ keys: string[]; label: string; future?: boolean }> = [
   { keys: ['←', '→'], label: 'Step one frame' },
   { keys: ['Shift', '←', '→'], label: 'Nudge selected clip 0.1 s' },
   { keys: ['Alt', 'Shift', '←', '→'], label: 'Nudge selected clip 1 s' },
-  { keys: ['Delete'], label: 'Remove selected shot, audio clip or text' },
+  { keys: ['Delete'], label: 'Remove selected shot, audio, text or caption' },
   { keys: ['Ctrl', 'Z'], label: 'Undo' },
   { keys: ['Shift', 'Ctrl', 'Z'], label: 'Redo' },
   { keys: ['?'], label: 'This shortcuts card' },

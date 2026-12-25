@@ -40,7 +40,7 @@ export async function importCaptionFile(file: File): Promise<boolean> {
     pushToast('Those captions match what is already here.')
     return false
   }
-  useEditorStore.getState().select({ kind: 'caption' })
+  useEditorStore.getState().select({ kind: 'caption', cueIndex: 0 })
   pushToast(`Imported ${cues.length} caption line${cues.length === 1 ? '' : 's'}`)
   return true
 }

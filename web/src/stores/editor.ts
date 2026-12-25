@@ -8,7 +8,7 @@ export type Selection =
   | { kind: 'asset'; id: string }
   | { kind: 'audio'; id: string }
   | { kind: 'text' }
-  | { kind: 'caption' }
+  | { kind: 'caption'; cueIndex: number }
   | null
 
 interface EditorState {
