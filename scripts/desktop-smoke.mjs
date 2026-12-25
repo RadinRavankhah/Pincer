@@ -50,8 +50,10 @@ assert.ok(existsSync(bundledFfprobe), 'Bundled ffprobe.exe is missing')
 const temp = mkdtempSync(join(tmpdir(), 'pincer-desktop-smoke-'))
 const projectsDir = join(temp, 'projects')
 const appDataDir = join(temp, 'appdata')
+const userDataDir = join(temp, 'userdata')
 mkdirSync(projectsDir, { recursive: true })
 mkdirSync(appDataDir, { recursive: true })
+mkdirSync(userDataDir, { recursive: true })
 const sample = join(temp, 'smoke.mp4')
 
 function findFile(dir, name) {
@@ -115,6 +117,7 @@ try {
   const env = {
     ...process.env,
     APPDATA: appDataDir,
+    PINCER_USER_DATA_DIR: userDataDir,
     PINCER_PROJECTS_DIR: projectsDir,
     // No system ffmpeg/ffprobe on PATH: the packaged app must use resources/bin.
     PATH: 'C:\\Windows\\System32;C:\\Windows',

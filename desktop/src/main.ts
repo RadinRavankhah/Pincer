@@ -10,6 +10,14 @@ const APP_ID = 'com.radinravankhah.pincer'
 const APP_HOST = '127.0.0.1'
 const APP_TITLE = 'Pincer — Paper Studio'
 
+// Test/portable hook: keep smoke runs (and other isolated profiles) out of the
+// installed app's userData/sessionData so single-instance locks do not collide.
+const userDataOverride = process.env.PINCER_USER_DATA_DIR?.trim()
+if (userDataOverride) {
+  app.setPath('userData', userDataOverride)
+  app.setPath('sessionData', userDataOverride)
+}
+
 interface EmbeddedApp {
   listen(options: { host: string; port: number }): Promise<unknown>
   close(): Promise<void>
