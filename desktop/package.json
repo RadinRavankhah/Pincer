@@ -4,6 +4,7 @@
   "version": "0.4.0",
   "description": "Pincer desktop shell — Electron window around the local Pincer server.",
   "desktopName": "pincer.desktop",
+  "homepage": "https://github.com/RadinRavankhah/Pincer",
   "author": "Radin Ravankhah",
   "main": "dist/main.cjs",
   "devDependencies": {
