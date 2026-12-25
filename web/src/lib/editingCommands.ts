@@ -58,3 +58,37 @@ export function jumpToCut(direction: -1 | 1): void {
   const editor = useEditorStore.getState()
   seekPlayhead(jumpCut(layout(project), editor.playheadSec, direction))
 }
+
+export function deleteSelected(): boolean {
+  const selection = useEditorStore.getState().selection
+  if (!selection) return false
+  if (selection.kind === 'shot') return removeSelectedShot()
+  const store = useProjectStore.getState()
+  const project = store.project
+  if (!project) return false
+  if (selection.kind === 'audio') {
+    const clip = project.audioClips.find((candidate) => candidate.id === selection.id)
+    if (!clip) return false
+    if (clip.linkedShotId !== null) {
+      pushToast('Unlink this audio first to remove it without deleting the video.')
+      return true
+    }
+    if (!store.removeAudioClip(clip.id)) return false
+    useEditorStore.getState().select(null)
+    pushToast(clip.role === 'music' ? 'Music clip removed' : 'Audio clip removed', {
+      actionLabel: 'Undo',
+      onAction: () => useProjectStore.getState().undo(),
+    })
+    return true
+  }
+  if (selection.kind === 'text') {
+    if (!project.text || !store.removeText()) return false
+    useEditorStore.getState().select(null)
+    pushToast('Text overlay removed', {
+      actionLabel: 'Undo',
+      onAction: () => useProjectStore.getState().undo(),
+    })
+    return true
+  }
+  return false
+}

@@ -103,7 +103,7 @@ interface ProjectStoreState {
   moveShot(shotId: string, start: number): boolean
   moveAudioClip(audioClipId: string, start: number): boolean
   trimAudioClip(audioClipId: string, edge: 'in' | 'out', delta: number): boolean
-  removeAudioClip(audioClipId: string): void
+  removeAudioClip(audioClipId: string): boolean
   setSpeed(shotId: string, speed: number): boolean
   setPitch(shotId: string, pitch: boolean): boolean
   setTransition(shotId: string, transition: TransitionId | null): boolean
@@ -420,9 +420,11 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   },
 
   removeAudioClip(audioClipId) {
+    let removed = false
     get().edit((draft) => {
-      removeAudioClipFromProject(draft, audioClipId)
+      removed = removeAudioClipFromProject(draft, audioClipId)
     }, 'Removed audio clip')
+    return removed
   },
 
   setSpeed(shotId, speed) {

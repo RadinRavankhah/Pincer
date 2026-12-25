@@ -969,26 +969,29 @@ function AudioClipInspector({ project, clip }: { project: Project; clip: AudioCl
               Unlink audio
             </button>
             <p className="sec-note">
-              Unlink first to keep this audio in place if you later remove the video shot.
+              Unlink first to remove this audio without deleting its video — deleting the video
+              removes the linked pair.
             </p>
           </div>
         ) : null}
-        <div className="sec">
-          <button
-            type="button"
-            className="btn-danger btn-block"
-            onClick={() => {
-              removeAudioClip(clip.id)
-              select(null)
-              pushToast(isMusic ? 'Music clip removed' : 'Audio clip removed', {
-                actionLabel: 'Undo',
-                onAction: () => undo(),
-              })
-            }}
-          >
-            {isMusic ? 'Remove music clip' : 'Remove audio clip'}
-          </button>
-        </div>
+        {!isMusic && clip.linkedShotId ? null : (
+          <div className="sec">
+            <button
+              type="button"
+              className="btn-danger btn-block"
+              onClick={() => {
+                if (!removeAudioClip(clip.id)) return
+                select(null)
+                pushToast(isMusic ? 'Music clip removed' : 'Audio clip removed', {
+                  actionLabel: 'Undo',
+                  onAction: () => undo(),
+                })
+              }}
+            >
+              {isMusic ? 'Remove music clip' : 'Remove audio clip'}
+            </button>
+          </div>
+        )}
       </div>
     </>
   )

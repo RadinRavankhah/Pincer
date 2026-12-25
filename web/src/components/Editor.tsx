@@ -2,8 +2,8 @@ import { hasTimelineContent, layout } from '@pincer/shared'
 import { useEffect } from 'react'
 import { flushSave, scheduleSave } from '../lib/autosave'
 import {
+  deleteSelected,
   jumpToCut,
-  removeSelectedShot,
   splitAtPlayhead,
   stepFrame,
   trimSelectedAt,
@@ -195,7 +195,7 @@ export function Editor() {
           trimSelectedAt('out')
           break
         case 'Delete':
-          if (removeSelectedShot()) event.preventDefault()
+          if (deleteSelected()) event.preventDefault()
           break
         case '[':
           event.preventDefault()

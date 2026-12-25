@@ -130,6 +130,20 @@ describe('timeline document actions', () => {
     expect(useProjectStore.getState().project?.shots).toHaveLength(1)
   })
 
+  it('blocks removing linked audio until unlinked; shot removal still cascades its linked audio', () => {
+    const store = useProjectStore.getState()
+    expect(store.removeAudioClip('ac_1')).toBe(false)
+    expect(useProjectStore.getState().project?.audioClips).toHaveLength(2)
+    expect(useProjectStore.getState().project?.shots).toHaveLength(2)
+    expect(store.unlinkAudioClip('ac_1')).toBe(true)
+    expect(useProjectStore.getState().removeAudioClip('ac_1')).toBe(true)
+    expect(useProjectStore.getState().project?.audioClips.map((clip) => clip.id)).toEqual(['ac_2'])
+    expect(useProjectStore.getState().project?.shots).toHaveLength(2)
+    useProjectStore.getState().removeShot('s_2')
+    expect(useProjectStore.getState().project?.shots.map((shot) => shot.id)).toEqual(['s_1'])
+    expect(useProjectStore.getState().project?.audioClips).toEqual([])
+  })
+
   it('adds music as a positioned audio clip and clears every music clip', () => {
     const doc = useProjectStore.getState().project
     if (!doc) throw new Error('project missing')
