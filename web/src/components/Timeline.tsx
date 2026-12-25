@@ -25,7 +25,7 @@ import { MEDIA_DRAG_EVENT, type MediaDragDetail } from '../lib/mediaDrag'
 import { countRender } from '../lib/perf'
 import { seekPlayhead } from '../lib/playback'
 import { subscribePlayerTime } from '../lib/player'
-import { snapTimelineTime, timeAtClientX } from '../lib/timelineMath'
+import { mediaTrackGeometry, snapTimelineTime, timeAtClientX } from '../lib/timelineMath'
 import { useEditorStore } from '../stores/editor'
 import { useProjectStore } from '../stores/project'
 import { pushToast } from '../stores/ui'
@@ -281,8 +281,13 @@ export function Timeline() {
       splitTarget.placed.end - playhead >= MIN_SHOT_SOURCE / splitTarget.shot.speed - 1e-6,
   )
 
-  function shotBackground(assetId: string): CSSProperties {
-    const asset = assetsById.get(assetId)
+  function shotBackground(shot: {
+    assetId: string
+    srcIn: number
+    srcOut: number
+    speed: number
+  }): CSSProperties {
+    const asset = assetsById.get(shot.assetId)
     if (!asset) return {}
     if (asset.kind === 'image') {
       return {
@@ -294,11 +299,19 @@ export function Timeline() {
     }
     if (asset.sprite.state === 'ready') {
       const url = mediaUrl(projectIdForUrl, asset.id, 'sprite')
+      const track = mediaTrackGeometry({
+        assetDuration: asset.duration,
+        srcIn: shot.srcIn,
+        srcOut: shot.srcOut,
+        speed: shot.speed,
+        pxPerSec,
+      })
+      const left = track.trackOffset === 0 ? 0 : -track.trackOffset
       return {
         backgroundImage: `url("${url}")`,
-        backgroundSize: 'auto 100%',
-        backgroundPosition: '0% 50%',
-        backgroundRepeat: 'repeat-x',
+        backgroundSize: `${track.trackWidth.toFixed(2)}px 100%`,
+        backgroundPosition: `${left.toFixed(2)}px 50%`,
+        backgroundRepeat: 'no-repeat',
       }
     }
     return {}
@@ -782,7 +795,7 @@ export function Timeline() {
                         {
                           left: `${x.toFixed(1)}px`,
                           width: `${Math.max(6, width - 2).toFixed(1)}px`,
-                          ...shotBackground(shot.assetId),
+                          ...shotBackground(shot),
                         } as CSSProperties
                       }
                       onPointerDown={(event) =>
@@ -905,6 +918,15 @@ export function Timeline() {
                   const selected = selection?.kind === 'audio' && selection.id === clip.id
                   const isMusic = clip.role === 'music'
                   const linked = clip.linkedShotId !== null
+                  const compact = placed.duration * pxPerSec < 92
+                  const track = mediaTrackGeometry({
+                    assetDuration: asset.duration,
+                    srcIn: clip.srcIn,
+                    srcOut: clip.srcOut,
+                    speed: clip.speed,
+                    pxPerSec,
+                  })
+                  const trackLeft = track.trackOffset === 0 ? 0 : -track.trackOffset
                   return (
                     <button
                       key={clip.id}
@@ -934,18 +956,30 @@ export function Timeline() {
                       onClick={() => select({ kind: 'audio', id: clip.id })}
                       aria-label={`${isMusic ? 'Music' : 'Audio'}: ${asset.name}${clip.muted ? ', muted' : ''}, volume ${Math.round(clip.volume * 100)}%`}
                     >
-                      <Waveform
-                        projectId={project.id}
-                        assetId={clip.assetId}
-                        className="music-wave"
-                      />
-                      <span className="music-meta">
-                        <span className="clip-name">{asset.name}</span>
-                        <span className="badge">{isMusic ? 'Music' : 'Source'}</span>
-                        <span className="badge">
-                          {clip.muted ? 'Muted' : `${Math.round(clip.volume * 100)}%`}
+                      <span className="music-wave-window" aria-hidden="true">
+                        <span
+                          className="music-wave-track"
+                          style={{
+                            left: `${trackLeft.toFixed(2)}px`,
+                            width: `${Math.max(1, track.trackWidth).toFixed(2)}px`,
+                          }}
+                        >
+                          <Waveform
+                            projectId={project.id}
+                            assetId={clip.assetId}
+                            className="music-wave"
+                          />
                         </span>
                       </span>
+                      {compact ? null : (
+                        <span className="music-meta">
+                          <span className="clip-name">{asset.name}</span>
+                          <span className="badge">{isMusic ? 'Music' : 'Source'}</span>
+                          <span className="badge">
+                            {clip.muted ? 'Muted' : `${Math.round(clip.volume * 100)}%`}
+                          </span>
+                        </span>
+                      )}
                       {linked ? null : (
                         <>
                           <span

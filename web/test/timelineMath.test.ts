@@ -1,6 +1,12 @@
 import type { ProjectLayout } from '@pincer/shared'
 import { describe, expect, it } from 'vitest'
-import { jumpCut, reorderTarget, snapTimelineTime, timeAtClientX } from '../src/lib/timelineMath'
+import {
+  jumpCut,
+  mediaTrackGeometry,
+  reorderTarget,
+  snapTimelineTime,
+  timeAtClientX,
+} from '../src/lib/timelineMath'
 
 const geometry: ProjectLayout = {
   shots: [
@@ -42,5 +48,45 @@ describe('snapTimelineTime', () => {
     expect(snapTimelineTime(-2, [0, 4], 20)).toBe(0)
     expect(snapTimelineTime(7.46, [7.4], 20)).toBe(7.4)
     expect(snapTimelineTime(7.46, [7.4], 400)).toBe(7.5)
+  })
+})
+
+describe('mediaTrackGeometry', () => {
+  it('scales full-source track and offset with zoom, and keeps them fixed on trims', () => {
+    const base = { assetDuration: 10, srcIn: 2, srcOut: 6, speed: 1, pxPerSec: 24 }
+    expect(mediaTrackGeometry(base)).toMatchObject({
+      sourceScale: 24,
+      trackWidth: 240,
+      trackOffset: 48,
+      visibleWidth: 96,
+    })
+    const zoomed = mediaTrackGeometry({ ...base, pxPerSec: 48 })
+    expect(zoomed).toMatchObject({
+      sourceScale: 48,
+      trackWidth: 480,
+      trackOffset: 96,
+      visibleWidth: 192,
+    })
+    const rightTrimmed = mediaTrackGeometry({ ...base, srcOut: 5 })
+    expect(rightTrimmed).toMatchObject({
+      trackWidth: 240,
+      trackOffset: 48,
+      visibleWidth: 72,
+    })
+    const leftTrimmed = mediaTrackGeometry({ ...base, srcIn: 3, srcOut: 5 })
+    expect(leftTrimmed).toMatchObject({
+      trackWidth: 240,
+      trackOffset: 72,
+      visibleWidth: 48,
+    })
+  })
+
+  it('divides source scale by speed and falls back when asset duration is missing', () => {
+    expect(
+      mediaTrackGeometry({ assetDuration: 10, srcIn: 2, srcOut: 6, speed: 2, pxPerSec: 24 }),
+    ).toMatchObject({ sourceScale: 12, trackWidth: 120, trackOffset: 24, visibleWidth: 48 })
+    expect(
+      mediaTrackGeometry({ assetDuration: 0, srcIn: 0, srcOut: 3, speed: 1, pxPerSec: 24 }),
+    ).toMatchObject({ trackWidth: 72, trackOffset: 0, visibleWidth: 72 })
   })
 })

@@ -75,3 +75,44 @@ export function snapTimelineTime(
   const result = nearest ?? Math.round(value / grid) * grid
   return Math.max(0, Math.round(result * 1e6) / 1e6)
 }
+
+export interface MediaTrackInput {
+  /** Full source duration in seconds. Falls back to srcOut when missing. */
+  assetDuration: number
+  srcIn: number
+  srcOut: number
+  speed: number
+  pxPerSec: number
+}
+
+export interface MediaTrackGeometry {
+  /** Timeline pixels per source second (accounts for clip speed). */
+  sourceScale: number
+  /** Full-source artwork width in pixels. */
+  trackWidth: number
+  /** Source in-point offset in pixels from the clip's left edge. */
+  trackOffset: number
+  /** Visible window width in pixels (srcOut - srcIn). */
+  visibleWidth: number
+}
+
+/**
+ * Maps a media asset's full-duration artwork (video sprite sheet or audio waveform)
+ * onto timeline pixels. Zoom changes trackWidth/trackOffset proportionally; trimming
+ * changes only which window of the fixed track is visible (crop, never squish).
+ */
+export function mediaTrackGeometry(input: MediaTrackInput): MediaTrackGeometry {
+  const pxPerSec = Number.isFinite(input.pxPerSec) ? Math.max(0, input.pxPerSec) : 0
+  const speed = Number.isFinite(input.speed) && input.speed > 0 ? input.speed : 1
+  const srcIn = Number.isFinite(input.srcIn) ? Math.max(0, input.srcIn) : 0
+  const srcOut = Number.isFinite(input.srcOut) ? Math.max(srcIn, input.srcOut) : srcIn
+  const assetDuration =
+    Number.isFinite(input.assetDuration) && input.assetDuration > 0 ? input.assetDuration : srcOut
+  const sourceScale = pxPerSec / speed
+  return {
+    sourceScale,
+    trackWidth: assetDuration * sourceScale,
+    trackOffset: srcIn * sourceScale,
+    visibleWidth: (srcOut - srcIn) * sourceScale,
+  }
+}
