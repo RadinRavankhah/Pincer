@@ -397,3 +397,187 @@ test('wave c: media drag-drop, unified timeline drag/trim/snap, Esc cancel, undo
 
   expect(errors).toEqual([])
 })
+
+test('wave c follow-ups: delete semantics and zoom/trim media scaling', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000)
+  const errors = trackErrors(page)
+  await openApp(page)
+  await ensurePicker(page)
+  await createProjectUI(page, 'E2E Fixes')
+  await importFixtures(page, ['sample-a.mp4', 'music.m4a'])
+  await waitForAssetsSettled(request, page, 'E2E Fixes')
+  const project = await projectByName(request, 'E2E Fixes')
+  const id = project.id
+
+  await page.getByRole('button', { name: 'Add sample-a.mp4 to the cut' }).click()
+  await expect(page.locator('.clip')).toHaveCount(1)
+  await expect(page.locator('.music.source')).toHaveCount(1)
+  await waitForShotCount(request, 'E2E Fixes', 1)
+  let doc = await waitDoc(request, id, (d) => d.shots.length === 1 && d.audioClips.length === 1)
+  const audioId = doc.audioClips[0].id
+  const sourceBlock = page.locator(`[data-audio-id="${audioId}"]`)
+  await expect(sourceBlock.locator('.trim')).toHaveCount(0)
+
+  // Linked audio: Delete is blocked, Inspector only offers Unlink (no Remove).
+  await sourceBlock.click()
+  await expect(page.locator('.inspector')).toContainText('Unlink audio')
+  await expect(page.getByRole('button', { name: 'Remove audio clip' })).toHaveCount(0)
+  await page.keyboard.press('Delete')
+  await expect(page.locator('#toastRoot')).toContainText('Unlink this audio first')
+  await expect(page.locator('.clip')).toHaveCount(1)
+  await expect(page.locator('.music.source')).toHaveCount(1)
+  await page.waitForTimeout(700)
+  doc = await projectDoc(request, id)
+  expect(doc.shots).toHaveLength(1)
+  expect(doc.audioClips).toHaveLength(1)
+  expect(doc.audioClips[0].linkedShotId).toBe(doc.shots[0].id)
+
+  // Deleting the shot cascades its linked audio; one Undo restores both.
+  await page.locator('.clip').click()
+  await page.keyboard.press('Delete')
+  await expect(page.locator('.clip')).toHaveCount(0)
+  await expect(page.locator('.music')).toHaveCount(0)
+  await waitDoc(request, id, (d) => d.shots.length === 0 && d.audioClips.length === 0)
+  await page.keyboard.press('Control+z')
+  await waitDoc(request, id, (d) => d.shots.length === 1 && d.audioClips.length === 1)
+  await expect(page.locator('.clip')).toHaveCount(1)
+  await expect(page.locator('.music.source')).toHaveCount(1)
+
+  // Unlink → Remove button appears → Delete removes only the audio clip.
+  await sourceBlock.click()
+  await page.getByRole('button', { name: 'Unlink audio' }).click()
+  await waitDoc(request, id, (d) => d.audioClips[0]?.linkedShotId === null)
+  await expect(page.getByRole('button', { name: 'Remove audio clip' })).toHaveCount(1)
+  await sourceBlock.click()
+  await page.keyboard.press('Delete')
+  await expect(page.locator('.music.source')).toHaveCount(0)
+  await expect(page.locator('.clip')).toHaveCount(1)
+  await waitDoc(request, id, (d) => d.audioClips.length === 0 && d.shots.length === 1)
+
+  // Text overlay Delete.
+  await page.getByRole('button', { name: /Add text/ }).click()
+  await expect(page.locator('.txt-block')).toHaveCount(1)
+  await expect(page.locator('.overlay-text')).toBeVisible()
+  await page.keyboard.press('Delete')
+  await expect(page.locator('.txt-block')).toHaveCount(0)
+  await waitDoc(request, id, (d) => d.text === null)
+
+  // Music clip Delete.
+  const addMusic = page.getByRole('button', { name: 'Use music.m4a as the music bed' })
+  await addMusic.click()
+  await expect(page.locator('.music:not(.source)')).toHaveCount(1)
+  await page.locator('.music:not(.source)').click()
+  await page.keyboard.press('Delete')
+  await expect(page.locator('.music:not(.source)')).toHaveCount(0)
+  await waitDoc(request, id, (d) => d.audioClips.length === 0)
+
+  // ── Zoom + trim scaling: video sprite and audio waveform share source geometry ──
+  await dragMediaTo(page, 'music.m4a', '.tl-lane.audio', 0.02)
+  await expect(page.locator('.music:not(.source)')).toHaveCount(1)
+  await waitDoc(
+    request,
+    id,
+    (d) =>
+      Math.abs((d.audioClips.find((clip) => clip.role === 'music')?.srcOut ?? 0) - 4) < 0.01 &&
+      Math.abs(d.audioClips.find((clip) => clip.role === 'music')?.start ?? 0) < 0.01,
+  )
+  const videoClip = page.locator('.clip').first()
+  const musicClip = page.locator('.music:not(.source)').first()
+  const videoBg = async () => ({
+    size: await videoClip.evaluate((element) => element.style.backgroundSize),
+    pos: await videoClip.evaluate((element) => element.style.backgroundPosition),
+    width: Number.parseFloat(await videoClip.evaluate((element) => element.style.width)),
+  })
+  const musicGeom = async () => ({
+    trackWidth: Number.parseFloat(
+      await musicClip.locator('.music-wave-track').evaluate((element) => element.style.width),
+    ),
+    trackLeft: Number.parseFloat(
+      await musicClip.locator('.music-wave-track').evaluate((element) => element.style.left),
+    ),
+    clipWidth: Number.parseFloat(await musicClip.evaluate((element) => element.style.width)),
+  })
+
+  await expect(page.locator('.timeline')).toHaveAttribute('data-pps', '24.000')
+  let bg = await videoBg()
+  expect(Number.parseFloat(bg.size)).toBeCloseTo(72, 1)
+  expect(Number.parseFloat(bg.pos)).toBeCloseTo(0, 1)
+  expect(bg.width).toBeCloseTo(70, 1)
+  let ag = await musicGeom()
+  expect(ag.trackWidth).toBeCloseTo(96, 1)
+  expect(ag.trackLeft).toBeCloseTo(0, 1)
+  expect(ag.clipWidth).toBeCloseTo(96, 1)
+  await expect(page.locator('.music:not(.source) .music-meta')).toHaveCount(1)
+
+  // Zoom in: both the video filmstrip and the audio track grow with pxPerSec.
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(page.locator('.timeline')).toHaveAttribute('data-pps', '31.000')
+  bg = await videoBg()
+  expect(Number.parseFloat(bg.size)).toBeCloseTo(93, 1)
+  ag = await musicGeom()
+  expect(ag.trackWidth).toBeCloseTo(124, 1)
+  expect(ag.clipWidth).toBeCloseTo(124, 1)
+  await page.getByRole('button', { name: 'Zoom out' }).click()
+  await expect(page.locator('.timeline')).toHaveAttribute('data-pps', '24.000')
+  bg = await videoBg()
+  expect(Number.parseFloat(bg.size)).toBeCloseTo(72, 1)
+
+  // Video right trim crops the end: clip width shrinks, background stays fixed.
+  await trimEdge(page, videoClip, 'out', -0.5)
+  await waitDoc(
+    request,
+    id,
+    (d) => Math.abs(d.shots[0].srcOut - 2.5) < 0.11 && d.shots[0].srcIn === 0,
+  )
+  bg = await videoBg()
+  expect(Number.parseFloat(bg.size)).toBeCloseTo(72, 1)
+  expect(Number.parseFloat(bg.pos)).toBeCloseTo(0, 1)
+  expect(bg.width).toBeCloseTo(58, 1)
+
+  // Video left trim crops the start: offset shifts, background width stays fixed.
+  await trimEdge(page, videoClip, 'in', 0.5)
+  await waitDoc(
+    request,
+    id,
+    (d) => Math.abs(d.shots[0].srcIn - 0.5) < 0.11 && Math.abs(d.shots[0].srcOut - 2.5) < 0.11,
+  )
+  bg = await videoBg()
+  expect(Number.parseFloat(bg.size)).toBeCloseTo(72, 1)
+  expect(Number.parseFloat(bg.pos)).toBeCloseTo(-12, 1)
+  expect(bg.width).toBeCloseTo(46, 1)
+
+  // Audio right trim crops the end: clip narrows, fixed track width/offset unchanged.
+  await trimEdge(page, musicClip, 'out', -0.5)
+  await waitDoc(
+    request,
+    id,
+    (d) =>
+      Math.abs(d.audioClips.find((clip) => clip.role === 'music').srcOut - 3.5) < 0.11 &&
+      d.audioClips.find((clip) => clip.role === 'music').srcIn === 0,
+  )
+  ag = await musicGeom()
+  expect(ag.trackWidth).toBeCloseTo(96, 1)
+  expect(ag.trackLeft).toBeCloseTo(0, 1)
+  expect(ag.clipWidth).toBeCloseTo(84, 1)
+  await expect(page.locator('.music:not(.source) .music-meta')).toHaveCount(0)
+
+  // Audio left trim crops the start: track offset shifts, width stays fixed.
+  await trimEdge(page, musicClip, 'in', 0.5)
+  const musicDoc = await waitDoc(
+    request,
+    id,
+    (d) => Math.abs(d.audioClips.find((clip) => clip.role === 'music').srcIn - 0.5) < 0.11,
+  )
+  ag = await musicGeom()
+  expect(ag.trackWidth).toBeCloseTo(96, 1)
+  expect(ag.trackLeft).toBeCloseTo(-12, 1)
+  expect(ag.clipWidth).toBeCloseTo(72, 1)
+  const finalMusic = musicDoc.audioClips.find((clip) => clip.role === 'music')
+  expectClose(finalMusic.start, 0.5, 0.11)
+  expectClose(finalMusic.srcOut, 3.5, 0.11)
+
+  expect(errors).toEqual([])
+})
