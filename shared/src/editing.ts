@@ -366,13 +366,13 @@ export function removeShotFromProject(project: Project, shotId: string): boolean
   return true
 }
 
-/** Delete audio; deleting linked source audio removes the linked video too. */
+/**
+ * Delete an unlinked source clip or music clip. Linked source audio is refused here:
+ * unlink it first to delete only the audio, or delete its shot to remove both.
+ */
 export function removeAudioClipFromProject(project: Project, audioClipId: string): boolean {
   const clip = project.audioClips.find((candidate) => candidate.id === audioClipId)
-  if (!clip) return false
-  if (clip.linkedShotId) {
-    return removeShotFromProject(project, clip.linkedShotId)
-  }
+  if (!clip || clip.linkedShotId !== null) return false
   project.audioClips = project.audioClips.filter((candidate) => candidate.id !== audioClipId)
   return true
 }

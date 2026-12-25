@@ -227,14 +227,20 @@ describe('split, remove and move', () => {
     expect(() => parseProject(project)).not.toThrow()
   })
 
-  it('deleting linked audio deletes its video; deleting music only removes the clip', () => {
+  it('blocks deleting linked audio until unlinked; deleting music only removes the clip', () => {
     const project = projectWithGap()
+    expect(removeAudioClipFromProject(project, 'au_b')).toBe(false)
+    expect(project.shots.map((s) => s.id)).toEqual(['s_a', 's_b'])
+    expect(project.audioClips.map((c) => c.id)).toEqual(['au_a', 'au_b'])
+    expect(unlinkAudio(project, 'au_b')).toBe(true)
     expect(removeAudioClipFromProject(project, 'au_b')).toBe(true)
-    expect(project.shots.map((s) => s.id)).toEqual(['s_a'])
+    expect(project.shots).toHaveLength(2)
+    expect(project.audioClips.map((clip) => clip.id)).toEqual(['au_a'])
     project.audioClips.push(audioClip({ id: 'ac_m', assetId: 'm', srcOut: 10 }))
     expect(removeAudioClipFromProject(project, 'ac_m')).toBe(true)
     expect(project.audioClips.map((clip) => clip.id)).toEqual(['au_a'])
-    expect(project.shots).toHaveLength(1)
+    expect(project.shots).toHaveLength(2)
+    expect(() => parseProject(project)).not.toThrow()
   })
 
   it('moves shots into gaps, rejects overlaps, and moves linked audio', () => {
