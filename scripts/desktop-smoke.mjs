@@ -1,24 +1,24 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
 import { createRequire } from 'node:module'
-import { createConnection } from 'node:net'
+import { createConnection, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const rootRequire = createRequire(join(root, 'package.json'))
-const { _electron: electron } = rootRequire(
+const { chromium, _electron: electron } = rootRequire(
   join(
     root,
     'node_modules',
@@ -31,29 +31,75 @@ const { _electron: electron } = rootRequire(
   ),
 )
 
-const exeFlag = process.argv.indexOf('--exe')
-const executablePath =
-  exeFlag >= 0 && process.argv[exeFlag + 1]
-    ? process.argv[exeFlag + 1]
-    : join(root, 'desktop', 'release', 'win-unpacked', 'Pincer.exe')
-if (!existsSync(executablePath)) {
-  throw new Error(
-    `Packaged app not found at ${executablePath}. Run "pnpm desktop:build:dir" first.`,
-  )
-}
-const resourcesDir = join(executablePath, '..', 'resources')
-const bundledFfmpeg = join(resourcesDir, 'bin', 'ffmpeg.exe')
-const bundledFfprobe = join(resourcesDir, 'bin', 'ffprobe.exe')
-assert.ok(existsSync(bundledFfmpeg), 'Bundled ffmpeg.exe is missing')
-assert.ok(existsSync(bundledFfprobe), 'Bundled ffprobe.exe is missing')
-
+const isWindows = process.platform === 'win32'
+const portableMode = process.argv.includes('--portable')
+const releaseDir = join(root, 'desktop', 'release')
 const temp = mkdtempSync(join(tmpdir(), 'pincer-desktop-smoke-'))
 const projectsDir = join(temp, 'projects')
 const appDataDir = join(temp, 'appdata')
 const userDataDir = join(temp, 'userdata')
-mkdirSync(projectsDir, { recursive: true })
-mkdirSync(appDataDir, { recursive: true })
-mkdirSync(userDataDir, { recursive: true })
+const homeDir = join(temp, 'home')
+const localAppDataDir = join(temp, 'localappdata')
+const configHomeDir = join(temp, 'config-home')
+for (const directory of [
+  projectsDir,
+  appDataDir,
+  userDataDir,
+  homeDir,
+  localAppDataDir,
+  configHomeDir,
+]) {
+  mkdirSync(directory, { recursive: true })
+}
+
+function newestPortableExe() {
+  const candidates = readdirSync(releaseDir)
+    .filter((name) => /^Pincer-Portable-.*\.exe$/.test(name))
+    .map((name) => join(releaseDir, name))
+    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)
+  return candidates[0] ?? null
+}
+
+const exeFlag = process.argv.indexOf('--exe')
+let executablePath
+let portableDir = ''
+let dataRoot = projectsDir
+if (portableMode) {
+  assert.ok(isWindows, 'The portable smoke test is Windows-only.')
+  const portableSource =
+    exeFlag >= 0 && process.argv[exeFlag + 1] ? process.argv[exeFlag + 1] : newestPortableExe()
+  assert.ok(
+    portableSource && existsSync(portableSource),
+    `Portable exe not found. Run "pnpm desktop:build" first (looked in ${releaseDir}).`,
+  )
+  // Copy the portable exe to a clean folder so PincerData/ is created there, just
+  // like a user running it from any folder or USB stick.
+  portableDir = join(temp, 'portable')
+  mkdirSync(portableDir, { recursive: true })
+  executablePath = join(portableDir, portableSource.split(/[\\/]/).pop())
+  copyFileSync(portableSource, executablePath)
+  dataRoot = join(portableDir, 'PincerData')
+} else {
+  const defaultExe = isWindows
+    ? join(releaseDir, 'win-unpacked', 'Pincer.exe')
+    : join(releaseDir, 'linux-unpacked', 'pincer')
+  executablePath =
+    exeFlag >= 0 && process.argv[exeFlag + 1] ? process.argv[exeFlag + 1] : defaultExe
+  if (!existsSync(executablePath)) {
+    throw new Error(
+      `Packaged app not found at ${executablePath}. Run "pnpm desktop:build" (or desktop:build:dir) first.`,
+    )
+  }
+}
+const resourcesDir = portableMode ? null : join(executablePath, '..', 'resources')
+const bundledFfmpeg = portableMode
+  ? join(root, 'desktop', 'vendor', 'ffmpeg', 'ffmpeg.exe')
+  : join(resourcesDir, 'bin', `ffmpeg${isWindows ? '.exe' : ''}`)
+const bundledFfprobe = portableMode
+  ? join(root, 'desktop', 'vendor', 'ffmpeg', 'ffprobe.exe')
+  : join(resourcesDir, 'bin', `ffprobe${isWindows ? '.exe' : ''}`)
+assert.ok(existsSync(bundledFfmpeg), `FFmpeg helper is missing at ${bundledFfmpeg}`)
+assert.ok(existsSync(bundledFfprobe), `ffprobe helper is missing at ${bundledFfprobe}`)
 const sample = join(temp, 'smoke.mp4')
 
 function findFile(dir, name) {
@@ -67,6 +113,46 @@ function findFile(dir, name) {
     }
   }
   return null
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address()
+      server.close(() => resolve(port))
+    })
+  })
+}
+
+async function waitForCdpPage(debugPort, timeoutMs) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`)
+      if (response.ok) {
+        const targets = await response.json()
+        const page = targets.find(
+          (target) =>
+            target.type === 'page' && /^http:\/\/127\.0\.0\.1:\d+\//.test(String(target.url ?? '')),
+        )
+        if (page) return page
+      }
+    } catch {
+      // The portable launcher is extracting the app; keep polling.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  throw new Error(`Portable app did not expose a window on debug port ${debugPort}.`)
+}
+
+async function waitForChildExit(child, timeoutMs) {
+  const deadline = Date.now() + timeoutMs
+  while (child.exitCode === null && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  return child.exitCode !== null
 }
 
 function canConnect(port) {
@@ -85,6 +171,8 @@ function canConnect(port) {
 }
 
 let app
+let browser
+let portableChild
 let pageUrl = ''
 try {
   const fixture = spawnSync(
@@ -117,13 +205,48 @@ try {
   const env = {
     ...process.env,
     APPDATA: appDataDir,
-    PINCER_USER_DATA_DIR: userDataDir,
-    PINCER_PROJECTS_DIR: projectsDir,
-    // No system ffmpeg/ffprobe on PATH: the packaged app must use resources/bin.
-    PATH: 'C:\\Windows\\System32;C:\\Windows',
+    // Keep the app's server settings/config away from the real user profile.
+    XDG_CONFIG_HOME: configHomeDir,
+    HOME: homeDir,
+    USERPROFILE: homeDir,
+    LOCALAPPDATA: localAppDataDir,
+    ...(isWindows ? { PATH: 'C:\\Windows\\System32;C:\\Windows' } : { PATH: '/usr/bin:/bin' }),
   }
-  app = await electron.launch({ executablePath, env, timeout: 60_000 })
-  const page = await app.firstWindow({ timeout: 60_000 })
+  if (portableMode) {
+    // Let PORTABLE_EXECUTABLE_DIR come from the portable launcher; prove the app
+    // creates its own PincerData folder beside the exe instead of using overrides.
+    delete env.PINCER_USER_DATA_DIR
+    delete env.PINCER_PROJECTS_DIR
+    delete env.PORTABLE_EXECUTABLE_DIR
+  } else {
+    env.PINCER_USER_DATA_DIR = userDataDir
+    env.PINCER_PROJECTS_DIR = projectsDir
+    delete env.PORTABLE_EXECUTABLE_DIR
+  }
+
+  let page
+  if (portableMode) {
+    const debugPort = await freePort()
+    portableChild = spawn(
+      executablePath,
+      [`--remote-debugging-port=${debugPort}`, '--no-sandbox'],
+      { env, stdio: 'ignore' },
+    )
+    await waitForCdpPage(debugPort, 150_000)
+    browser = await chromium.connectOverCDP(`http://127.0.0.1:${debugPort}`)
+    const pages = browser.contexts().flatMap((context) => context.pages())
+    page =
+      pages.find((candidate) => /^http:\/\/127\.0\.0\.1:\d+\//.test(candidate.url())) ?? pages[0]
+    if (!page) throw new Error('Portable app opened no renderer page.')
+  } else {
+    app = await electron.launch({
+      executablePath,
+      env,
+      args: isWindows ? [] : ['--no-sandbox'],
+      timeout: 60_000,
+    })
+    page = await app.firstWindow({ timeout: 60_000 })
+  }
   await page.waitForLoadState('domcontentloaded')
   await page.waitForFunction(() => document.title.startsWith('Pincer'), null, { timeout: 30_000 })
   pageUrl = page.url()
@@ -201,9 +324,24 @@ try {
   }
   const fileName = (await page.locator('.ex-done h3').innerText()).trim()
   assert.match(fileName, /\.mp4$/i)
-  const exported = findFile(join(projectsDir), fileName)
-  assert.ok(exported, `Export file not found under ${projectsDir}: ${fileName}`)
+  const exported = findFile(dataRoot, fileName)
+  assert.ok(exported, `Export file not found under ${dataRoot}: ${fileName}`)
   assert.ok(statSync(exported).size > 50_000, 'Export file is unexpectedly small')
+
+  if (portableMode) {
+    assert.ok(
+      exported.startsWith(join(dataRoot, 'Projects')),
+      `Portable export was not written under PincerData/Projects: ${exported}`,
+    )
+    assert.ok(
+      existsSync(join(dataRoot, 'config.json')),
+      'Portable mode did not write its settings into PincerData/config.json',
+    )
+    assert.ok(
+      existsSync(join(dataRoot, 'AppData')),
+      'Portable mode did not isolate Electron userData inside PincerData/AppData',
+    )
+  }
 
   const probe = spawnSync(
     bundledFfprobe,
@@ -224,29 +362,54 @@ try {
 
   const record = {
     ok: true,
+    mode: portableMode ? 'portable' : 'packaged',
     executable: executablePath,
     url: pageUrl,
     exportFile: exported,
+    dataRoot: portableMode ? dataRoot : null,
     bytes: statSync(exported).size,
     video: `${video.width}x${video.height} ${video.codec_name}`,
     audio: audio ? audio.codec_name : null,
     duration: Number(info.format?.duration ?? 0),
   }
   writeFileSync(
-    join(root, 'desktop', 'release', 'desktop-smoke.json'),
+    join(releaseDir, portableMode ? 'desktop-smoke-portable.json' : 'desktop-smoke.json'),
     JSON.stringify(record, null, 2),
   )
 
-  await app.close()
-  app = null
+  if (portableMode) {
+    // Closing the only window makes Electron quit (and the portable wrapper waits
+    // for the extracted app to exit). Fall back to killing only this temp copy.
+    await page.close().catch(() => undefined)
+    await browser.close().catch(() => undefined)
+    browser = undefined
+    const exited = portableChild ? await waitForChildExit(portableChild, 15_000) : true
+    if (portableChild && !exited && portableChild.exitCode === null) {
+      spawnSync('taskkill', ['/PID', String(portableChild.pid), '/T', '/F'], {
+        stdio: 'ignore',
+      })
+      await waitForChildExit(portableChild, 5_000)
+    }
+    portableChild = undefined
+  } else {
+    await app.close()
+    app = null
+  }
   const stillListening = await canConnect(port)
   assert.equal(stillListening, false, 'Server port is still listening after the app closed')
   console.log(
-    `[desktop-smoke] OK ${fileName} ${record.video} audio=${record.audio ?? 'none'} dur=${record.duration.toFixed(2)}s bytes=${record.bytes}`,
+    `[desktop-smoke] ${portableMode ? 'portable ' : ''}OK ${fileName} ${record.video} audio=${record.audio ?? 'none'} dur=${record.duration.toFixed(2)}s bytes=${record.bytes}`,
   )
-  console.log(`[desktop-smoke] isolated project dir: ${projectsDir}`)
+  if (portableMode) console.log(`[desktop-smoke] portable data dir: ${dataRoot}`)
+  else console.log(`[desktop-smoke] isolated project dir: ${projectsDir}`)
 } finally {
   if (app) await app.close().catch(() => undefined)
+  if (browser) await browser.close().catch(() => undefined)
+  if (portableChild && portableChild.exitCode === null) {
+    spawnSync('taskkill', ['/PID', String(portableChild.pid), '/T', '/F'], {
+      stdio: 'ignore',
+    })
+  }
   const keep = process.env.PINCER_DESKTOP_SMOKE_KEEP === '1'
   if (!keep) {
     try {

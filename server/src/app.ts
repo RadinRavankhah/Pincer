@@ -29,6 +29,8 @@ export interface CreateAppOptions {
   probe?: () => Promise<Binaries>
   /** Overrides the projects folder (wins over env and settings; used by tests). */
   projectsDir?: string
+  /** Lowest-priority projects folder default, e.g. portable PincerData/Projects. */
+  defaultProjectsDir?: string
   /** Overrides the app-level settings file (tests); defaults to the OS app-data config.json. */
   settingsFile?: string
   /** Injectable clock for deterministic tests. */
@@ -62,11 +64,14 @@ function isApiUrl(url: string): boolean {
 }
 
 export async function createApp(opts: CreateAppOptions): Promise<FastifyInstance> {
-  const app = Fastify({ logger: false })
+  // On quit, before-quit closes the server while the renderer may still hold a
+  // keep-alive/SSE connection. Force-close connections so shutdown cannot stall.
+  const app = Fastify({ logger: false, forceCloseConnections: true })
   const settings = await openSettingsStore(opts.settingsFile ?? defaultSettingsFile())
   const projectsDir = resolveProjectsDir({
     explicit: opts.projectsDir,
     settings: settings.get().projectsDir,
+    ...(opts.defaultProjectsDir ? { fallback: opts.defaultProjectsDir } : {}),
   })
   const store = createProjectStore({
     projectsDir,

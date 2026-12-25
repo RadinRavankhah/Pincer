@@ -1,9 +1,11 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -18,9 +20,10 @@ const desktopDir = join(root, 'desktop')
 const stagingDir = join(desktopDir, 'staging')
 const distDir = join(desktopDir, 'dist')
 const releaseDir = join(desktopDir, 'release')
-const vendorDir = join(desktopDir, 'vendor', 'ffmpeg')
 const webDist = join(root, 'web', 'dist')
-const isWindows = process.platform === 'win32'
+const isWindowsHost = process.platform === 'win32'
+const wantsLinux = process.argv.includes('--linux')
+const targetPlatform = wantsLinux ? 'linux' : isWindowsHost ? 'win32' : process.platform
 const wantsDirOnly = process.argv.includes('--dir')
 const skipFetch = process.argv.includes('--skip-fetch')
 
@@ -34,7 +37,7 @@ function run(label, command, args, shell = false) {
 }
 
 function runPnpm(label, args) {
-  run(label, 'pnpm', args, isWindows)
+  run(label, 'pnpm', args, isWindowsHost)
 }
 
 function sha256(file) {
@@ -45,12 +48,40 @@ function sizeMb(file) {
   return (statSync(file).size / 1024 / 1024).toFixed(1)
 }
 
+function checkBinaryMagic(file, platform) {
+  const magic = readFileSync(file).subarray(0, 4)
+  if (platform === 'win32') {
+    if (magic[0] !== 0x4d || magic[1] !== 0x5a) {
+      throw new Error(`Bundled Windows binary does not have an MZ header: ${file}`)
+    }
+    return
+  }
+  if (magic[0] !== 0x7f || magic[1] !== 0x45 || magic[2] !== 0x4c || magic[3] !== 0x46) {
+    throw new Error(`Bundled Linux binary does not have an ELF header: ${file}`)
+  }
+}
+
 async function main() {
-  if (!isWindows) {
+  if (targetPlatform !== 'win32' && targetPlatform !== 'linux') {
     throw new Error(
-      'desktop:build currently targets Windows x64 only. Run it on Windows or use the desktop-release GitHub workflow.',
+      `desktop:build targets Windows x64 and Linux x64; ${targetPlatform} is not supported. See docs/plans/macos-build.md.`,
     )
   }
+  if (targetPlatform === 'linux' && !(process.platform === 'linux' || isWindowsHost)) {
+    throw new Error('Linux packages must be built on Linux or via the Ubuntu CI job.')
+  }
+
+  const isLinuxTarget = targetPlatform === 'linux'
+  const vendorDir = join(desktopDir, 'vendor', isLinuxTarget ? 'ffmpeg-linux' : 'ffmpeg')
+  const binaryExt = isLinuxTarget ? '' : '.exe'
+  const fetchScript = join(
+    root,
+    'scripts',
+    isLinuxTarget ? 'fetch-ffmpeg-linux.mjs' : 'fetch-ffmpeg-win.mjs',
+  )
+  const overrideHint = isLinuxTarget
+    ? 'PINCER_FFMPEG_LINUX_EXE/PINCER_FFPROBE_LINUX_EXE'
+    : 'PINCER_FFMPEG_WIN_EXE/PINCER_FFPROBE_WIN_EXE'
 
   const desktopPkg = JSON.parse(readFileSync(join(desktopDir, 'package.json'), 'utf8'))
   const version = String(desktopPkg.version ?? '0.0.0')
@@ -62,18 +93,21 @@ async function main() {
   }
 
   if (!skipFetch) {
-    run('Preparing bundled FFmpeg binaries', process.execPath, [
-      join(root, 'scripts', 'fetch-ffmpeg-win.mjs'),
-    ])
+    run(
+      `Preparing bundled ${isLinuxTarget ? 'Linux' : 'Windows'} FFmpeg binaries`,
+      process.execPath,
+      [fetchScript],
+    )
   }
-  const bundledFfmpeg = join(vendorDir, 'ffmpeg.exe')
-  const bundledFfprobe = join(vendorDir, 'ffprobe.exe')
+  const bundledFfmpeg = join(vendorDir, `ffmpeg${binaryExt}`)
+  const bundledFfprobe = join(vendorDir, `ffprobe${binaryExt}`)
   for (const file of [bundledFfmpeg, bundledFfprobe]) {
     if (!existsSync(file)) {
       throw new Error(
-        `Missing ${file}. Run "pnpm desktop:ffmpeg" or provide PINCER_FFMPEG_WIN_EXE/PINCER_FFPROBE_WIN_EXE.`,
+        `Missing ${file}. Run "pnpm desktop:build" with network access or provide ${overrideHint}.`,
       )
     }
+    checkBinaryMagic(file, targetPlatform)
   }
 
   rmSync(distDir, { recursive: true, force: true })
@@ -107,8 +141,12 @@ async function main() {
   mkdirSync(join(stagingDir, 'assets', 'fonts'), { recursive: true })
   mkdirSync(join(stagingDir, 'licenses'), { recursive: true })
   cpSync(webDist, join(stagingDir, 'web'), { recursive: true })
-  cpSync(bundledFfmpeg, join(stagingDir, 'bin', 'ffmpeg.exe'))
-  cpSync(bundledFfprobe, join(stagingDir, 'bin', 'ffprobe.exe'))
+  cpSync(bundledFfmpeg, join(stagingDir, 'bin', `ffmpeg${binaryExt}`))
+  cpSync(bundledFfprobe, join(stagingDir, 'bin', `ffprobe${binaryExt}`))
+  if (isLinuxTarget) {
+    chmodSync(join(stagingDir, 'bin', 'ffmpeg'), 0o755)
+    chmodSync(join(stagingDir, 'bin', 'ffprobe'), 0o755)
+  }
   cpSync(
     join(root, 'server', 'assets', 'fonts', 'onest-semibold.ttf'),
     join(stagingDir, 'assets', 'fonts', 'onest-semibold.ttf'),
@@ -125,56 +163,121 @@ async function main() {
     cpSync(join(vendorDir, 'SOURCE.txt'), join(stagingDir, 'licenses', 'FFMPEG-SOURCE.txt'))
   }
 
-  const licenseRun = spawnSync(join(stagingDir, 'bin', 'ffmpeg.exe'), ['-L'], {
-    cwd: stagingDir,
-    encoding: 'utf8',
-    windowsHide: true,
-  })
-  if (licenseRun.status !== 0) {
-    throw new Error('Bundled ffmpeg.exe failed to run; cannot verify the binary.')
-  }
-  writeFileSync(
-    join(stagingDir, 'licenses', 'ffmpeg-LICENSE.txt'),
-    `${licenseRun.stdout ?? ''}${licenseRun.stderr ?? ''}`,
-    'utf8',
-  )
-  const versionRun = spawnSync(join(stagingDir, 'bin', 'ffprobe.exe'), ['-version'], {
-    cwd: stagingDir,
-    encoding: 'utf8',
-    windowsHide: true,
-  })
-  if (versionRun.status !== 0) {
-    throw new Error('Bundled ffprobe.exe failed to run; cannot verify the binary.')
+  if (isLinuxTarget) {
+    const vendorLicense = join(vendorDir, 'LICENSE.txt')
+    if (existsSync(vendorLicense)) {
+      cpSync(vendorLicense, join(stagingDir, 'licenses', 'ffmpeg-LICENSE.txt'))
+    }
+    // Only execute the binary when host and target match; cross-builds verify ELF/magic above.
+    if (process.platform === 'linux') {
+      const versionRun = spawnSync(join(stagingDir, 'bin', 'ffmpeg'), ['-version'], {
+        cwd: stagingDir,
+        encoding: 'utf8',
+      })
+      if (versionRun.status !== 0) {
+        throw new Error('Bundled Linux ffmpeg failed to run; cannot verify the binary.')
+      }
+      const probeRun = spawnSync(join(stagingDir, 'bin', 'ffprobe'), ['-version'], {
+        cwd: stagingDir,
+        encoding: 'utf8',
+      })
+      if (probeRun.status !== 0) {
+        throw new Error('Bundled Linux ffprobe failed to run; cannot verify the binary.')
+      }
+    }
+  } else {
+    const licenseRun = spawnSync(join(stagingDir, 'bin', 'ffmpeg.exe'), ['-L'], {
+      cwd: stagingDir,
+      encoding: 'utf8',
+      windowsHide: true,
+    })
+    if (licenseRun.status !== 0) {
+      throw new Error('Bundled ffmpeg.exe failed to run; cannot verify the binary.')
+    }
+    writeFileSync(
+      join(stagingDir, 'licenses', 'ffmpeg-LICENSE.txt'),
+      `${licenseRun.stdout ?? ''}${licenseRun.stderr ?? ''}`,
+      'utf8',
+    )
+    const versionRun = spawnSync(join(stagingDir, 'bin', 'ffprobe.exe'), ['-version'], {
+      cwd: stagingDir,
+      encoding: 'utf8',
+      windowsHide: true,
+    })
+    if (versionRun.status !== 0) {
+      throw new Error('Bundled ffprobe.exe failed to run; cannot verify the binary.')
+    }
   }
 
-  runPnpm('Packaging Windows app with electron-builder', [
+  const packagingArgs = wantsDirOnly
+    ? isLinuxTarget
+      ? ['--linux', '--dir', '--x64']
+      : ['--dir']
+    : isLinuxTarget
+      ? ['--linux', '--x64']
+      : ['--win', '--x64']
+
+  runPnpm(`Packaging ${isLinuxTarget ? 'Linux' : 'Windows'} app with electron-builder`, [
     '--filter',
     '@pincer/desktop',
     'exec',
     'electron-builder',
-    ...(wantsDirOnly ? ['--dir'] : ['--win', 'nsis', '--x64']),
+    ...packagingArgs,
     '--publish',
     'never',
   ])
 
   if (wantsDirOnly) {
-    const exe = join(releaseDir, 'win-unpacked', 'Pincer.exe')
-    if (!existsSync(exe)) throw new Error(`Expected unpacked app at ${exe}.`)
-    console.log(`\n[desktop] unpacked app: ${exe} (${sizeMb(exe)} MB)`)
+    const unpacked = isLinuxTarget
+      ? join(releaseDir, 'linux-unpacked', 'pincer')
+      : join(releaseDir, 'win-unpacked', 'Pincer.exe')
+    if (!existsSync(unpacked)) throw new Error(`Expected unpacked app at ${unpacked}.`)
+    console.log(`\n[desktop] unpacked app: ${unpacked} (${sizeMb(unpacked)} MB)`)
     return
   }
 
-  const installer = join(releaseDir, `Pincer-Setup-${version}.exe`)
-  if (!existsSync(installer)) throw new Error(`Expected installer at ${installer}.`)
-  const digest = sha256(installer)
-  writeFileSync(
-    join(releaseDir, 'SHA256SUMS.txt'),
-    `${digest}  Pincer-Setup-${version}.exe\n`,
-    'utf8',
-  )
-  console.log(`\n[desktop] installer: ${installer}`)
-  console.log(`[desktop] size: ${sizeMb(installer)} MB`)
-  console.log(`[desktop] sha256: ${digest}`)
+  if (isLinuxTarget) {
+    const artifacts = readdirSync(releaseDir)
+      .filter(
+        (name) =>
+          name.startsWith(`Pincer-${version}-linux-`) &&
+          (name.endsWith('.AppImage') || name.endsWith('.deb')),
+      )
+      .sort()
+    const appImage = artifacts.find((name) => name.endsWith('.AppImage'))
+    const deb = artifacts.find((name) => name.endsWith('.deb'))
+    if (!appImage || !deb) {
+      throw new Error(
+        `Expected Linux AppImage and deb for ${version} in ${releaseDir}; found: ${artifacts.join(', ') || 'none'}.`,
+      )
+    }
+    const lines = []
+    for (const name of artifacts) {
+      const file = join(releaseDir, name)
+      const digest = sha256(file)
+      lines.push(`${digest}  ${name}`)
+      console.log(`\n[desktop] package: ${file}`)
+      console.log(`[desktop] size: ${sizeMb(file)} MB`)
+      console.log(`[desktop] sha256: ${digest}`)
+    }
+    writeFileSync(join(releaseDir, 'SHA256SUMS-linux.txt'), `${lines.join('\n')}\n`, 'utf8')
+    return
+  }
+
+  const artifacts = [`Pincer-Setup-${version}.exe`, `Pincer-Portable-${version}.exe`]
+  const lines = []
+  for (const name of artifacts) {
+    const file = join(releaseDir, name)
+    if (!existsSync(file)) throw new Error(`Expected Windows artifact at ${file}.`)
+    const digest = sha256(file)
+    lines.push(`${digest}  ${name}`)
+    console.log(`\n[desktop] package: ${file}`)
+    console.log(`[desktop] size: ${sizeMb(file)} MB`)
+    console.log(`[desktop] sha256: ${digest}`)
+  }
+  writeFileSync(join(releaseDir, 'SHA256SUMS.txt'), `${lines.join('\n')}\n`, 'utf8')
+  console.log(`\n[desktop] installer: ${join(releaseDir, artifacts[0])}`)
+  console.log(`[desktop] portable: ${join(releaseDir, artifacts[1])}`)
 }
 
 main().catch((error) => {

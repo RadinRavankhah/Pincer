@@ -52,10 +52,12 @@ export interface ProjectsDirOptions {
   settings?: string | null | undefined
   /** Defaults to process.env.PINCER_PROJECTS_DIR. */
   env?: string | undefined
+  /** Lowest-priority platform default (e.g. portable PincerData/Projects). */
+  fallback?: string | undefined
   home?: string
 }
 
-/** explicit > env > settings > ~/Pincer */
+/** explicit > env > settings > fallback > ~/Pincer */
 export function resolveProjectsDir(opts: ProjectsDirOptions = {}): string {
   const explicit = opts.explicit?.trim()
   if (explicit) return explicit
@@ -63,5 +65,7 @@ export function resolveProjectsDir(opts: ProjectsDirOptions = {}): string {
   if (envDir) return envDir
   const settingsDir = opts.settings?.trim()
   if (settingsDir) return settingsDir
+  const fallbackDir = opts.fallback?.trim()
+  if (fallbackDir) return fallbackDir
   return defaultProjectsDir(opts.home)
 }

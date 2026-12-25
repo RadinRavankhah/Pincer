@@ -1,21 +1,45 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, Menu, type MenuItemConstructorOptions, shell } from 'electron'
 import { findFreePort } from './net'
-import { type DesktopPaths, resolveDesktopPaths } from './paths'
+import {
+  type DesktopPaths,
+  type PortableLayout,
+  resolveDesktopPaths,
+  resolvePortableLayout,
+} from './paths'
 
 const APP_ID = 'com.radinravankhah.pincer'
 const APP_HOST = '127.0.0.1'
 const APP_TITLE = 'Pincer — Paper Studio'
 
+function ensureDir(dir: string): boolean {
+  try {
+    mkdirSync(dir, { recursive: true })
+    return true
+  } catch {
+    return false
+  }
+}
+
 // Test/portable hook: keep smoke runs (and other isolated profiles) out of the
 // installed app's userData/sessionData so single-instance locks do not collide.
 const userDataOverride = process.env.PINCER_USER_DATA_DIR?.trim()
-if (userDataOverride) {
-  app.setPath('userData', userDataOverride)
-  app.setPath('sessionData', userDataOverride)
+// Portable builds must not share the installed app's data. If the folder next
+// to the exe is not writable (e.g. read-only USB), fall back to normal paths so
+// the app still starts.
+const portableDir = process.env.PORTABLE_EXECUTABLE_DIR?.trim()
+const portableCandidate =
+  !userDataOverride && portableDir ? resolvePortableLayout(portableDir) : null
+const activePortable: PortableLayout | null =
+  portableCandidate && ensureDir(portableCandidate.userData) ? portableCandidate : null
+if (activePortable) ensureDir(activePortable.projectsDir)
+const userDataDir = userDataOverride || activePortable?.userData
+if (userDataDir) {
+  app.setPath('userData', userDataDir)
+  app.setPath('sessionData', userDataDir)
 }
 
 interface EmbeddedApp {
@@ -30,6 +54,8 @@ interface CreateAppOptions {
   fontFile: string
   ffmpegPath: string
   reveal: (target: string) => Promise<void>
+  settingsFile?: string
+  defaultProjectsDir?: string
 }
 
 type CreateApp = (options: CreateAppOptions) => Promise<EmbeddedApp>
@@ -146,8 +172,9 @@ function installMenu(): void {
               type: 'info',
               title: 'About Pincer',
               message: `Pincer ${app.getVersion()}`,
-              detail:
-                'A local, beginner-friendly video editor built on ffmpeg.\nProjects live in ~/Pincer; app settings live in your user app-data folder.',
+              detail: activePortable
+                ? `A local, beginner-friendly video editor built on ffmpeg.\nPortable mode: projects and settings live in ${activePortable.root}.`
+                : 'A local, beginner-friendly video editor built on ffmpeg.\nProjects live in ~/Pincer; app settings live in your user app-data folder.',
             })
           },
         },
@@ -243,6 +270,12 @@ async function bootstrapDesktop(): Promise<void> {
     fontFile: paths.font,
     ffmpegPath: paths.ffmpeg,
     reveal: revealTarget,
+    ...(activePortable
+      ? {
+          settingsFile: activePortable.settingsFile,
+          defaultProjectsDir: activePortable.projectsDir,
+        }
+      : {}),
   })
   serverApp = application
   try {

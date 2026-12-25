@@ -42,26 +42,109 @@ jobs:
         run: |
           node -e "const v=require('./desktop/package.json').version; const tag=process.env.GITHUB_REF_NAME.replace(/^v/,''); if(v!==tag){console.error('Version mismatch: tag '+tag+' vs desktop/package.json '+v); process.exit(1)} console.log('Pincer '+v);"
 
-      - name: Build Windows installer
+      - name: Build Windows installer and portable exe
         run: pnpm desktop:build
 
       - name: Smoke test packaged app
         run: pnpm desktop:smoke
 
+      - name: Smoke test portable exe standalone
+        run: pnpm desktop:smoke:portable
+
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Pincer-Setup-${{ github.ref_name }}
+          name: Pincer-Windows-${{ github.ref_name }}
           path: |
             desktop/release/Pincer-Setup-*.exe
+            desktop/release/Pincer-Portable-*.exe
             desktop/release/SHA256SUMS.txt
+            desktop/release/desktop-smoke.json
+            desktop/release/desktop-smoke-portable.json
           if-no-files-found: error
 
-      - name: Attach installer to GitHub Release
+      - name: Attach Windows packages to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1 || gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --verify-tag --title "Pincer ${GITHUB_REF_NAME}" --generate-notes
-          gh release upload "${GITHUB_REF_NAME}" desktop/release/Pincer-Setup-*.exe desktop/release/SHA256SUMS.txt --repo "${GITHUB_REPOSITORY}" --clobber
+          if ! gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --verify-tag --title "Pincer ${GITHUB_REF_NAME}" --generate-notes || gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null
+          fi
+          gh release upload "${GITHUB_REF_NAME}" desktop/release/Pincer-Setup-*.exe desktop/release/Pincer-Portable-*.exe desktop/release/SHA256SUMS.txt --repo "${GITHUB_REPOSITORY}" --clobber
+
+  linux-x64:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.15.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Cache FFmpeg archive
+        uses: actions/cache@v4
+        with:
+          path: desktop/vendor/cache
+          key: ffmpeg-linux64-9.1-58-gdc3fa0e87b-7c59de20
+
+      - name: Install Linux packaging and smoke dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libarchive-tools
+
+      - name: Verify tag matches package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          node -e "const v=require('./desktop/package.json').version; const tag=process.env.GITHUB_REF_NAME.replace(/^v/,''); if(v!==tag){console.error('Version mismatch: tag '+tag+' vs desktop/package.json '+v); process.exit(1)} console.log('Pincer '+v);"
+
+      - name: Build Linux AppImage and deb
+        run: pnpm desktop:build:linux
+
+      - name: Verify Linux packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -lh desktop/release/Pincer-*-linux-x64.*
+          test -x desktop/release/Pincer-*-linux-x64.AppImage
+          test -f desktop/release/Pincer-*-linux-x64.deb
+          dpkg-deb --info desktop/release/Pincer-*-linux-x64.deb
+          dpkg-deb --contents desktop/release/Pincer-*-linux-x64.deb | grep -E 'resources/bin/(ffmpeg|ffprobe)$|onest-semibold\.ttf$'
+
+      - name: Smoke test packaged app
+        run: xvfb-run -a pnpm desktop:smoke
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pincer-Linux-${{ github.ref_name }}
+          path: |
+            desktop/release/Pincer-*-linux-x64.AppImage
+            desktop/release/Pincer-*-linux-x64.deb
+            desktop/release/SHA256SUMS-linux.txt
+            desktop/release/desktop-smoke.json
+          if-no-files-found: error
+
+      - name: Attach Linux packages to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --verify-tag --title "Pincer ${GITHUB_REF_NAME}" --generate-notes || gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null
+          fi
+          gh release upload "${GITHUB_REF_NAME}" desktop/release/Pincer-*-linux-x64.AppImage desktop/release/Pincer-*-linux-x64.deb desktop/release/SHA256SUMS-linux.txt --repo "${GITHUB_REPOSITORY}" --clobber

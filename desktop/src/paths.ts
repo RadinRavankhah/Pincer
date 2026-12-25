@@ -11,6 +11,29 @@ export interface DesktopPaths {
   readonly licenses: string
 }
 
+/** Data layout for the Windows portable build, kept beside the portable exe. */
+export interface PortableLayout {
+  readonly root: string
+  readonly userData: string
+  readonly settingsFile: string
+  readonly projectsDir: string
+}
+
+/**
+ * electron-builder's portable target sets PORTABLE_EXECUTABLE_DIR to the folder
+ * containing the portable exe. Keep portable data self-contained there so it
+ * never shares userData/settings/projects with an installed copy.
+ */
+export function resolvePortableLayout(portableDir: string): PortableLayout {
+  const root = join(portableDir, 'PincerData')
+  return {
+    root,
+    userData: join(root, 'AppData'),
+    settingsFile: join(root, 'config.json'),
+    projectsDir: join(root, 'Projects'),
+  }
+}
+
 export interface DesktopPathOptions {
   isPackaged: boolean
   resourcesPath: string

@@ -17,6 +17,9 @@ win:
     - target: nsis
       arch:
         - x64
+    - target: portable
+      arch:
+        - x64
   icon: build/icon.ico
 nsis:
   # Assisted installer: asks where to install (any writable folder); per-user by default.
@@ -30,3 +33,25 @@ nsis:
   uninstallDisplayName: Pincer
   deleteAppDataOnUninstall: false
   runAfterFinish: true
+portable:
+  # Standalone, no-install build. Data lives in PincerData beside the exe.
+  artifactName: Pincer-Portable-${version}.${ext}
+linux:
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64
+  icon: build/icon-512x512.png
+  category: AudioVideo
+  executableName: pincer
+  artifactName: Pincer-${version}-linux-x64.${ext}
+  syncDesktopName: true
+  synopsis: Local, beginner-friendly ffmpeg video editor
+  description: >-
+    Pincer is a local-first, beginner-friendly video editor built on ffmpeg.
+    Cut clips, add text and captions, and export MP4, WebM or audio without
+    uploading your media.
+  maintainer: Radin Ravankhah <radin1383rvn@gmail.com>

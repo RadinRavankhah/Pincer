@@ -20,8 +20,11 @@
     "smoke:ffmpeg": "tsx scripts/smoke-ffmpeg.ts",
     "desktop:build": "node scripts/desktop-build.mjs",
     "desktop:build:dir": "node scripts/desktop-build.mjs --dir",
+    "desktop:build:linux": "node scripts/desktop-build.mjs --linux",
     "desktop:ffmpeg": "node scripts/fetch-ffmpeg-win.mjs",
-    "desktop:smoke": "node scripts/desktop-smoke.mjs"
+    "desktop:ffmpeg:linux": "node scripts/fetch-ffmpeg-linux.mjs",
+    "desktop:smoke": "node scripts/desktop-smoke.mjs",
+    "desktop:smoke:portable": "node scripts/desktop-smoke.mjs --portable"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",

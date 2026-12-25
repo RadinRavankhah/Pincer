@@ -50,6 +50,11 @@ describe('app data paths', () => {
     ).toBe('/x/explicit')
     expect(resolveProjectsDir({ env: '/x/env', settings: '/x/settings', home })).toBe('/x/env')
     expect(resolveProjectsDir({ settings: '/x/settings', home })).toBe('/x/settings')
+    expect(resolveProjectsDir({ settings: '/x/settings', fallback: '/x/fallback', home })).toBe(
+      '/x/settings',
+    )
+    expect(resolveProjectsDir({ env: '/x/env', fallback: '/x/fallback', home })).toBe('/x/env')
+    expect(resolveProjectsDir({ fallback: '/x/fallback', home })).toBe('/x/fallback')
     expect(resolveProjectsDir({ home })).toBe(join(home, 'Pincer'))
   })
 })

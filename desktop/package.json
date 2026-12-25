@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.3.1",
   "description": "Pincer desktop shell — Electron window around the local Pincer server.",
+  "desktopName": "pincer.desktop",
   "author": "Radin Ravankhah",
   "main": "dist/main.cjs",
   "devDependencies": {

@@ -2,7 +2,7 @@ import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { findFreePort } from '../src/net'
-import { resolveDesktopPaths } from '../src/paths'
+import { resolveDesktopPaths, resolvePortableLayout } from '../src/paths'
 
 describe('desktop paths', () => {
   it('resolves packaged resources from process.resourcesPath', () => {
@@ -28,6 +28,16 @@ describe('desktop paths', () => {
     })
     expect(paths.root).toBe(join('/repo/desktop', 'staging'))
     expect(paths.web).toBe(join(paths.root, 'web'))
+  })
+})
+
+describe('portable layout', () => {
+  it('keeps app data, settings and projects beside the portable exe', () => {
+    const layout = resolvePortableLayout('D:/Apps/Pincer')
+    expect(layout.root).toBe(join('D:/Apps/Pincer', 'PincerData'))
+    expect(layout.userData).toBe(join(layout.root, 'AppData'))
+    expect(layout.settingsFile).toBe(join(layout.root, 'config.json'))
+    expect(layout.projectsDir).toBe(join(layout.root, 'Projects'))
   })
 })
 
